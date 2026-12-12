@@ -11,6 +11,7 @@ SetCompressor /SOLID zlib
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "WinVer.nsh"
+!include "x64.nsh"
 
 !define APP_NAME "CleanerSouGouIME"
 !define APP_VERSION "1.0.0"
@@ -535,10 +536,12 @@ Section "-Install" SecInstall
 
   ; Point the Apps & Features entry at our uninstaller. It tries the official
   ; uninstaller first, then cleans leftovers if the official one is missing.
-  SetRegView 64
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "UninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe"'
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "QuietUninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe" /S'
-  SetRegView 32
+  ${If} ${RunningX64}
+    SetRegView 64
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "UninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe"'
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "QuietUninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe" /S'
+    SetRegView 32
+  ${EndIf}
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "UninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe"'
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "QuietUninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe" /S'
 
