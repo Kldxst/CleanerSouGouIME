@@ -403,15 +403,14 @@ function Repair-SettingsShortcut {
     if ($DryRun) { return }
     $sgtool = Join-Path $InstallDir '16.11.0.6387\SGTool.exe'
     $myinput = Join-Path $InstallDir '16.11.0.6387\SGMyInput.exe'
-    $sogouexe = Join-Path $InstallDir 'SogouExe\SogouExe.exe'
-    if (-not (Test-Path -LiteralPath $sogouexe)) { return }
 
-    # Native property page is SGMyInput.exe -page=confignormal. The old
-    # fallback to SGTool --appid=config opened the IME manager instead.
+    # Native property page is SGMyInput.exe -page=confignormal. Use it as the
+    # shortcut target directly; the SogouExe wrapper can exit without opening
+    # settings after SogouSvc has been removed.
     $settings = Join-Path $InstallDir 'CleanerSouGouIMESettings.exe'
     if (Test-Path -LiteralPath $myinput) {
         $target = $myinput
-        $arguments = '"' + $myinput + '" -page=confignormal'
+        $arguments = '-page=confignormal'
         $description = '搜狗输入法设置'
         $linkName = '设置.lnk'
     } elseif (Test-Path -LiteralPath $settings) {
@@ -421,7 +420,7 @@ function Repair-SettingsShortcut {
         $linkName = '设置.lnk'
     } elseif (Test-Path -LiteralPath $sgtool) {
         $target = $sgtool
-        $arguments = '"' + $sgtool + '" -line 0 -border --appid=config /m'
+        $arguments = '-line 0 -border --appid=config /m'
         $description = '搜狗输入法管理器'
         $linkName = '输入法管理器.lnk'
     } else {
@@ -440,7 +439,7 @@ function Repair-SettingsShortcut {
         try {
             $ws = New-Object -ComObject WScript.Shell
             $lnk = $ws.CreateShortcut((Join-Path $dir $linkName))
-            $lnk.TargetPath = $sogouexe
+            $lnk.TargetPath = $target
             $lnk.Arguments = $arguments
             $lnk.WorkingDirectory = Split-Path -Parent $target
             $lnk.IconLocation = "$target,0"

@@ -115,27 +115,19 @@ Function SettingsPage
 FunctionEnd
 
 Function OnOpenSettings
-  ${IfNot} ${FileExists} "$InstallDir\SogouExe\SogouExe.exe"
-    MessageBox MB_ICONEXCLAMATION "找不到 SogouExe.exe：$InstallDir\SogouExe"
-    Return
-  ${EndIf}
   ${IfNot} ${FileExists} "$InstallDir\16.11.0.6387\SGMyInput.exe"
     MessageBox MB_ICONEXCLAMATION "找不到 SGMyInput.exe：$InstallDir\16.11.0.6387"
     Return
   ${EndIf}
-  Exec '"$InstallDir\SogouExe\SogouExe.exe" "$InstallDir\16.11.0.6387\SGMyInput.exe" -page=confignormal'
+  Exec '"$InstallDir\16.11.0.6387\SGMyInput.exe" -page=confignormal'
 FunctionEnd
 
 Function OnOpenWizard
-  ${IfNot} ${FileExists} "$InstallDir\SogouExe\SogouExe.exe"
-    MessageBox MB_ICONEXCLAMATION "找不到 SogouExe.exe：$InstallDir\SogouExe"
-    Return
-  ${EndIf}
   ${IfNot} ${FileExists} "$InstallDir\16.11.0.6387\SGWizard.exe"
     MessageBox MB_ICONEXCLAMATION "找不到 SGWizard.exe：$InstallDir\16.11.0.6387"
     Return
   ${EndIf}
-  Exec '"$InstallDir\SogouExe\SogouExe.exe" "$InstallDir\16.11.0.6387\SGWizard.exe" --appid=wizard'
+  Exec '"$InstallDir\16.11.0.6387\SGWizard.exe" --appid=wizard'
 FunctionEnd
 
 Function SettingsPageLeave

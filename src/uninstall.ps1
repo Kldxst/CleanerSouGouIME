@@ -42,23 +42,55 @@ public static class CleanerUninstallNative {
     } catch { $script:NativeReady = $false }
 }
 
+function Add-PendingDelete([string]$Path) {
+    try {
+        $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager'
+        $current = (Get-ItemProperty -LiteralPath $key -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
+        $entry = '\??\' + $Path
+        $new = @($entry, '')
+        if ($current) { $new = @($current) + $new }
+        Set-ItemProperty -LiteralPath $key -Name PendingFileRenameOperations -Value $new -Type MultiString -ErrorAction Stop
+        $script:NeedsReboot = $true
+        Write-Log "pending delete on reboot: $Path"
+        return $true
+    } catch {
+        Write-Log "WARN pending delete failed: $Path : $($_.Exception.Message)"
+        return $false
+    }
+}
+
 function Schedule-Delete([string]$Path) {
     if ($DryRun) { Write-Log "DRY schedule delete: $Path"; return $true }
     Initialize-Native
-    if (-not $script:NativeReady) { return $false }
-    try {
-        if ([CleanerUninstallNative]::MoveFileEx($Path, $null, 0x4)) {
-            $script:NeedsReboot = $true
-            Write-Log "scheduled delete on reboot: $Path"
-            return $true
-        }
-    } catch { }
-    return $false
+    if ($script:NativeReady) {
+        try {
+            if ([CleanerUninstallNative]::MoveFileEx($Path, $null, 0x4)) {
+                $script:NeedsReboot = $true
+                Write-Log "scheduled delete on reboot: $Path"
+                return $true
+            }
+        } catch { }
+    }
+    return (Add-PendingDelete $Path)
+}
+
+function Take-Ownership([string]$Path) {
+    if ($DryRun) { return }
+    try { & takeown.exe /F "$Path" /A 2>$null | Out-Null } catch { }
+    try { & icacls.exe "$Path" /grant "*S-1-5-32-544:F" 2>$null | Out-Null } catch { }
+    try { (Get-Item -LiteralPath $Path -Force).Attributes = [System.IO.FileAttributes]::Normal } catch { }
+}
+
+function Take-OwnershipTree([string]$Path) {
+    if ($DryRun) { return }
+    try { & takeown.exe /F "$Path" /R /A /D Y 2>$null | Out-Null } catch { }
+    try { & icacls.exe "$Path" /grant "*S-1-5-32-544:F" /T /C 2>$null | Out-Null } catch { }
 }
 
 function Remove-File([string]$Path) {
     if ($DryRun) { if (Test-Path -LiteralPath $Path) { Write-Log "DRY remove file: $Path" }; return }
     if (-not (Test-Path -LiteralPath $Path)) { return }
+    Take-Ownership $Path
     for ($i = 1; $i -le 4; $i++) {
         try {
             Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
@@ -93,7 +125,13 @@ function Remove-Tree([string]$Path) {
         Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
         Write-Log "removed: $Path"
     } catch {
-        [void](Schedule-Delete $Path)
+        Take-OwnershipTree $Path
+        try {
+            Remove-Item -LiteralPath $Path -Force -Recurse -ErrorAction Stop
+            Write-Log "removed after takeown: $Path"
+        } catch {
+            [void](Schedule-Delete $Path)
+        }
     }
 }
 
@@ -104,8 +142,14 @@ function Remove-RegKey([string]$Path) {
             Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
             Write-Log "removed registry: $Path"
         } catch {
-            $script:ErrorCount++
-            Write-Log "ERROR registry: $Path : $($_.Exception.Message)"
+            $regPath = $Path -replace '^HKLM:\\', 'HKLM\' -replace '^HKCU:\\', 'HKCU\'
+            & reg.exe delete "$regPath" /f 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Log "removed registry (reg.exe): $Path"
+            } else {
+                $script:ErrorCount++
+                Write-Log "ERROR registry: $Path : $($_.Exception.Message)"
+            }
         }
     }
 }
@@ -204,18 +248,57 @@ $keys = @(
 )
 foreach ($k in $keys) { Remove-RegKey $k }
 
+# TSF text-service registration (SogouTSF.ime). These keys are not under
+# SogouInput, so the force cleanup must remove them explicitly.
+$tsfGuid = '{E7EA138E-69F8-11D7-A6EA-00065B844310}'
+foreach ($k in @(
+    "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$tsfGuid",
+    "HKLM:\SOFTWARE\Classes\CLSID\$tsfGuid",
+    "HKLM:\SOFTWARE\Classes\WOW6432Node\CLSID\$tsfGuid",
+    "HKLM:\SOFTWARE\WOW6432Node\Classes\CLSID\$tsfGuid"
+)) { Remove-RegKey $k }
+
+# Known Sogou shell-extension CLSIDs (biz_center context menu / notify icon).
+foreach ($guid in @(
+    '{1BB732FA-391B-4648-BC00-8AECA408C065}',
+    '{7BCE96FA-77AF-4288-9E16-2388A50EC807}',
+    '{85212cfd-77ed-4add-8e24-a0a39e3dbfc3}'
+)) {
+    Remove-RegKey "HKLM:\SOFTWARE\Classes\CLSID\$guid"
+    Remove-RegKey "HKLM:\SOFTWARE\Classes\WOW6432Node\CLSID\$guid"
+}
+
 # IME keyboard layouts that point at SogouPY.ime / SogouTSF.
 $kl = 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts'
+$sogouLayoutIds = @()
 Get-ChildItem -LiteralPath $kl -ErrorAction SilentlyContinue | ForEach-Object {
     $ime = (Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue).'Ime File'
     if ($ime -and $ime -match 'Sogou') {
+        $sogouLayoutIds += $_.PSChildName
         Remove-RegKey $_.PSPath
+    }
+}
+# Remove stale preload/substitute entries for the deleted layout IDs.
+foreach ($id in $sogouLayoutIds) {
+    foreach ($preload in @(
+        'HKCU:\Keyboard Layout\Preload',
+        'HKCU:\Keyboard Layout\Substitutes',
+        'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layout\Preload',
+        'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layout\Substitutes'
+    )) {
+        if (-not (Test-Path -LiteralPath $preload)) { continue }
+        try {
+            $props = Get-ItemProperty -LiteralPath $preload -ErrorAction Stop
+            $props.PSObject.Properties | Where-Object { $_.Value -eq $id } | ForEach-Object {
+                Remove-ItemProperty -LiteralPath $preload -Name $_.Name -Force -ErrorAction SilentlyContinue
+            }
+        } catch { }
     }
 }
 
 # IME binaries copied to System32/SysWOW64 by the official installer.
 foreach ($dir in @($env:WINDIR + '\System32', $env:WINDIR + '\SysWOW64')) {
-    foreach ($f in @('SogouPY.ime', 'SogouTSF.ime', 'SogouTSF64.dll', 'SogouImeBroker.exe')) {
+    foreach ($f in @('SogouPY.ime', 'SogouPY64.ime', 'SogouTSF.ime', 'SogouTSF64.ime', 'SogouTSF.dll', 'SogouTSF64.dll', 'SogouImeBroker.exe')) {
         Remove-File (Join-Path $dir $f)
     }
 }
