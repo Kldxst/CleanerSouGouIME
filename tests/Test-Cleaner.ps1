@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
     Lightweight regression test for cleaner.ps1.
 
@@ -59,6 +59,7 @@ New-Dummy 'Components\SogouComMgr.exe'
 Core=1
 KeepSmart=1
 KeepTools=1
+NoComponentAutoUpdate=1
 CleanSystem=0
 NoARM=1
 '@ | Set-Content -LiteralPath $options -Encoding ASCII
@@ -69,10 +70,10 @@ $text = ($output | Out-String)
 
 $fail = @()
 if ($exit -ne 0) { $fail += "exit code $exit" }
-foreach ($needle in @('SogouCloud.exe', 'SearchCand.dll', 'PinyinUp.exe', 'SGBizLauncher.exe', 'beacon_sdk.dll', 'AppBox', 'Components\HandInput', 'Components\PicFace')) {
+foreach ($needle in @('SogouCloud.exe', 'SearchCand.dll', 'PinyinUp.exe', 'SGBizLauncher.exe', 'beacon_sdk.dll', 'AppBox', 'Components')) {
     if ($text -notmatch [regex]::Escape($needle)) { $fail += "expected deletion not logged: $needle" }
 }
-foreach ($needle in @('Resource.dll', 'ImeFunc.dll', 'UIPlugin.dll', 'sgim_gd_bigram.bin', 'SGTool.exe', 'SGWizard.exe', 'SGMyInput.exe', 'SogouImeRepair.exe', 'Components\SogouComMgr.exe')) {
+foreach ($needle in @('Resource.dll', 'ImeFunc.dll', 'UIPlugin.dll', 'sgim_gd_bigram.bin', 'SGTool.exe', 'SGWizard.exe', 'SGMyInput.exe', 'SogouImeRepair.exe')) {
     if ($text -match ('DRY remove:.*' + [regex]::Escape($needle))) { $fail += "core file was marked for deletion: $needle" }
 }
 

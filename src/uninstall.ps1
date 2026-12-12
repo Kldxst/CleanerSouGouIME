@@ -243,6 +243,21 @@ foreach ($d in $dirs) {
         & netsh.exe advfirewall firewall delete rule name=all program="$d\PinyinUp.exe" 2>$null | Out-Null
     }
 }
+try {
+    Get-NetFirewallRule -Group 'CleanerSouGouIME' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+} catch { }
+foreach ($rule in @(
+    'CleanerSouGouIME Block SGTool.exe',
+    'CleanerSouGouIME Block SogouImeBroker.exe',
+    'CleanerSouGouIME Block SogouExe.exe',
+    'CleanerSouGouIME Block SogouSvc.exe',
+    'CleanerSouGouIME Block SogouComMgr.exe',
+    'CleanerSouGouIME Block SogouCloud.exe',
+    'CleanerSouGouIME Block PinyinUp.exe',
+    'CleanerSouGouIME Block SGDownload.exe'
+)) {
+    & netsh.exe advfirewall firewall delete rule name="$rule" 2>$null | Out-Null
+}
 
 if ($RemoveUserData) {
     foreach ($p in @(

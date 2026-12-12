@@ -152,6 +152,25 @@ function Remove-PathSafe {
     Remove-TreeWithRetry $full
 }
 
+function Remove-KnownPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return }
+    try { $full = [System.IO.Path]::GetFullPath($Path) } catch { return }
+    $allowed = @(
+        (Join-Path $env:ProgramData 'SogouInput'),
+        (Join-Path $env:APPDATA 'SogouInput'),
+        (Join-Path $env:LOCALAPPDATA 'SogouInput')
+    )
+    $ok = $false
+    foreach ($root in $allowed) {
+        if ($full.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { $ok = $true; break }
+    }
+    if (-not $ok) { Write-Log "SKIP external path: $full"; return }
+    if (-not (Test-Path -LiteralPath $full)) { return }
+    if ($DryRun) { Write-Log "DRY remove: $full"; return }
+    Remove-TreeWithRetry $full
+}
+
 function Remove-RelativePattern {
     param([string]$Relative)
     if ([string]::IsNullOrWhiteSpace($Relative)) { return }
@@ -257,11 +276,24 @@ function Remove-Components {
     }
 
     if ($selected.Count -eq 0) {
-        Write-Log 'No optional components selected: removing component folders, keeping SogouComMgr for uninstall.'
-        # Keep the Components root files (SogouComMgr.exe, ComponentConfig.ini,
-        # HWSignature.dll, ZipLib*.dll): the official uninstaller uses them.
-        Get-ChildItem -LiteralPath $compDir -Force -Directory -ErrorAction SilentlyContinue |
-            ForEach-Object { Remove-PathSafe $_.FullName }
+        $comgr = Join-Path $compDir 'SogouComMgr.exe'
+        if ((Test-Path -LiteralPath $comgr) -and -not $DryRun) {
+            try {
+                Start-Process -FilePath $comgr -ArgumentList '-disableallcom' -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
+                Write-Log 'SogouComMgr: disableallcom'
+            } catch { Write-Log 'WARN SogouComMgr disableallcom failed' }
+        }
+
+        if (Get-Opt 'NoComponentAutoUpdate' $false) {
+            Write-Log 'No optional components selected: removing Components including SogouComMgr to stop auto-download.'
+            Remove-PathSafe $compDir
+            Remove-RegKeySafe 'HKLM:\Software\SogouComponents'
+            Remove-RegKeySafe 'HKLM:\Software\WOW6432Node\SogouComponents'
+        } else {
+            Write-Log 'No optional components selected: removing component folders, keeping SogouComMgr.'
+            Get-ChildItem -LiteralPath $compDir -Force -Directory -ErrorAction SilentlyContinue |
+                ForEach-Object { Remove-PathSafe $_.FullName }
+        }
         return
     }
 
@@ -343,6 +375,30 @@ function Remove-FirewallRules {
     }
 }
 
+function Block-SogouNetwork {
+    if ($SkipSystem -or $DryRun) { Write-Log 'SKIP network block'; return }
+    $programs = @(
+        (Join-Path $InstallDir '16.11.0.6387\SGTool.exe'),
+        (Join-Path $InstallDir '16.11.0.6387\SogouImeBroker.exe'),
+        (Join-Path $InstallDir 'SogouExe\SogouExe.exe'),
+        (Join-Path $InstallDir 'SogouExe\SogouSvc.exe'),
+        (Join-Path $InstallDir 'Components\SogouComMgr.exe'),
+        (Join-Path $InstallDir '16.11.0.6387\SogouCloud.exe'),
+        (Join-Path $InstallDir '16.11.0.6387\PinyinUp.exe'),
+        (Join-Path $InstallDir '16.11.0.6387\SGDownload.exe')
+    )
+    foreach ($p in $programs) {
+        $rule = 'CleanerSouGouIME Block ' + (Split-Path -Leaf $p)
+        try {
+            Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+            New-NetFirewallRule -DisplayName $rule -Group 'CleanerSouGouIME' -Direction Outbound -Action Block -Program $p -Profile Any -Enabled True -ErrorAction Stop | Out-Null
+            Write-Log "network block rule: $rule -> $p"
+        } catch {
+            Write-Log "WARN network block failed: $rule : $($_.Exception.Message)"
+        }
+    }
+}
+
 function Repair-SettingsShortcut {
     if ($DryRun) { return }
     $sgtool = Join-Path $InstallDir '16.11.0.6387\SGTool.exe'
@@ -352,10 +408,16 @@ function Repair-SettingsShortcut {
 
     # Native property page is SGMyInput.exe -page=confignormal. The old
     # fallback to SGTool --appid=config opened the IME manager instead.
+    $settings = Join-Path $InstallDir 'CleanerSouGouIMESettings.exe'
     if (Test-Path -LiteralPath $myinput) {
         $target = $myinput
         $arguments = '"' + $myinput + '" -page=confignormal'
         $description = '搜狗输入法设置'
+        $linkName = '设置.lnk'
+    } elseif (Test-Path -LiteralPath $settings) {
+        $target = $settings
+        $arguments = ''
+        $description = 'CleanerSouGouIME 纯净设置'
         $linkName = '设置.lnk'
     } elseif (Test-Path -LiteralPath $sgtool) {
         $target = $sgtool
@@ -408,7 +470,7 @@ try { $modules = Get-Content -LiteralPath $ModulesFile -Raw -Encoding UTF8 | Con
 try { $components = Get-Content -LiteralPath $ComponentsFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Log "ERROR reading components.json: $($_.Exception.Message)" }
 
 if ($modules) {
-    if ((Get-Opt 'CleanSystem' $true) -and -not $SkipSystem -and -not $DryRun) {
+    if ((Get-Opt 'CleanSystem' $false) -and -not $SkipSystem -and -not $DryRun) {
         & sc.exe stop SogouSvc 2>$null | Out-Null
         Start-Sleep -Milliseconds 600
         & sc.exe delete SogouSvc 2>$null | Out-Null
@@ -419,7 +481,7 @@ if ($modules) {
     # KeepTools defaults to true so a standalone run never removes settings/
     # wizard/repair by accident.
     foreach ($prop in $modules.optional.PSObject.Properties) {
-        $defaultKeep = ($prop.Name -eq 'KeepTools')
+        $defaultKeep = ($prop.Name -eq 'KeepTools' -or $prop.Name -eq 'KeepNativeSettings')
         if (-not (Get-Opt $prop.Name $defaultKeep)) {
             if (@('KeepSmartAssistant', 'KeepCloud', 'KeepTelemetry', 'KeepPromo') -contains $prop.Name) {
                 Stop-SogouProcesses -Names @($modules.processNames)
@@ -432,7 +494,7 @@ if ($modules) {
     }
 
     # ARM64-only files.
-    if (Get-Opt 'NoARM' $true) {
+    if (Get-Opt 'NoARM' $false) {
         Write-Log 'clean ARM-only files'
         foreach ($pat in @($modules.armPatterns)) { Remove-RelativePattern $pat }
     }
@@ -440,9 +502,26 @@ if ($modules) {
 
 if ($components) { Remove-Components -Components $components }
 
+# Stop component re-download: remove SogouComMgr suggestion lists and the
+# ProgramData/user component caches that feed automatic extension installs.
+if (Get-Opt 'NoComponentAutoUpdate' $false) {
+    Write-Log 'block component auto-download'
+    foreach ($pat in @('Components\SuggList.ini', 'Components\SuggList.*.ini')) {
+        Remove-RelativePattern $pat
+    }
+    foreach ($p in @(
+        (Join-Path $env:ProgramData 'SogouInput\Components'),
+        (Join-Path $env:APPDATA 'SogouInput\Components'),
+        (Join-Path $env:LOCALAPPDATA 'SogouInput\Components')
+    )) { Remove-KnownPath $p }
+    # Downloaded .scpf component packages left in the user temp folder.
+    Get-ChildItem -LiteralPath $env:TEMP -Filter '*.scpf' -File -ErrorAction SilentlyContinue |
+        ForEach-Object { Remove-FileWithRetry $_.FullName }
+}
+
 # System integration cleanup is independent from file cleanup so that a user
 # can keep optional modules but still remove service/autostart if desired.
-if (Get-Opt 'CleanSystem' $true) {
+if (Get-Opt 'CleanSystem' $false) {
     Write-Log 'clean system integration'
     if (-not $SkipSystem -and -not $DryRun) {
         & sc.exe stop SogouSvc 2>$null | Out-Null
@@ -464,6 +543,7 @@ if (Get-Opt 'CleanSystem' $true) {
     Remove-RegKeySafe 'HKCU:\Software\SogouInput.store.user'
 
     Remove-FirewallRules
+    if (Get-Opt 'BlockSogouNetwork' $false) { Block-SogouNetwork }
 
     foreach ($guid in @(
         '{FBBA17BD-857A-4793-9F59-0312BAD807CB}',
@@ -497,7 +577,9 @@ $zeroValues = @(
     'EnableStatusSkinPop', 'EnablePetAutoRun', 'CandWangzaiSwitch',
     'CandWangzaiIconSwitch', 'StatusPandoraSwitch', 'AutoChangeSkin',
     'EnableAiPicComp', 'EnableCollect', 'ShowAuthTips', 'SendUserExperience',
-    'RunWizard', 'UpUseBT', 'EnableCloudInput', 'EnableCloudCandidate'
+    'RunWizard', 'UpUseBT', 'EnableCloudInput', 'EnableCloudCandidate',
+    'AutoUpdate', 'ForcedAutoUpdate', 'Component_UpdateTimesToday',
+    'LastDownloadConfigSuc', 'LastUpdateConfig'
 )
 foreach ($v in $zeroValues) { Set-RegDword 'HKCU:\Software\SogouInput' $v 0 }
 

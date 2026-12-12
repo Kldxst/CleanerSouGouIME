@@ -293,6 +293,17 @@ Section "设置 / 修复 / 默认输入法引导（必选）" SecTools
 SectionEnd
 
 ; ---------------------------------------------------------------------------
+; Sections: native UI (default KEEP)
+; ---------------------------------------------------------------------------
+SectionGroup "原生 UI（默认保留）" SecGroupNativeUI
+
+  Section /o "删除原生设置/个人中心 UI（改用纯净设置）" SecNoNativeSettings
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepNativeSettings" "0"
+  SectionEnd
+
+SectionGroupEnd
+
+; ---------------------------------------------------------------------------
 ; Sections: optional components (default OFF)
 ; ---------------------------------------------------------------------------
 SectionGroup "可选组件（默认不安装）" SecGroupComponents
@@ -348,10 +359,6 @@ SectionGroup "可选功能（默认不安装）" SecGroupFeatures
     WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepSmartAssistant" "1"
   SectionEnd
 
-  Section /o "皮肤盒子 / 个人中心" SecSkinBox
-    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepSkinBox" "1"
-  SectionEnd
-
 SectionGroupEnd
 
 ; ---------------------------------------------------------------------------
@@ -396,6 +403,14 @@ SectionGroup "性能净化（默认开启）" SecGroupClean
 
   Section "移除 ARM 冗余文件" SecNoARM
     WriteINIStr "$PLUGINSDIR\options.ini" "options" "NoARM" "1"
+  SectionEnd
+
+  Section "阻止扩展组件自动下载（推荐）" SecNoComponentAutoUpdate
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "NoComponentAutoUpdate" "1"
+  SectionEnd
+
+  Section "阻止搜狗联网下载扩展（推荐）" SecBlockSogouNetwork
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "BlockSogouNetwork" "1"
   SectionEnd
 
 SectionGroupEnd
@@ -516,6 +531,11 @@ Section "-Install" SecInstall
 
   Sleep 2500
 
+  ; Place tools before cleanup so the cleaner can point the Settings shortcut
+  ; at the clean settings panel when native settings are removed.
+  CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIMESettings.exe" "$INSTDIR\CleanerSouGouIMESettings.exe"
+  CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIME-uninstall.exe" "$INSTDIR\CleanerSouGouIME-uninstall.exe"
+
   DetailPrint "正在按选择精简组件与推广模块..."
   nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\cleaner.ps1" -InstallDir "$INSTDIR" -OptionsFile "$PLUGINSDIR\options.ini" -ModulesFile "$PLUGINSDIR\modules.json" -ComponentsFile "$PLUGINSDIR\components.json"'
   Pop $1
@@ -571,7 +591,6 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecKaomoji} "颜文字面板（SGKaomoji）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecScreenshot} "屏幕截图工具（screencapture）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecSmartAssistant} "语音输入、OCR、工具箱窗口（SGSmartAssistant、SGSpeechManage、SogouToolkits）。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecSkinBox} "皮肤盒子、个人中心、皮肤推荐（SGMyInput、skin_recommend）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCloud} "云计算代理、云候选、云词库（SogouCloud、networkbase、SGCurlHelper）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecAccount} "账户同步调度与登录（userNetSchedule）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecSearch} "候选中显示联网搜索推荐（SearchCand）。"
@@ -580,4 +599,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPromo} "商业推广、皮肤推荐、应用盒子、推广图标（SGBizLauncher、SGWebRender、AppBox、pandorabox）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCleanSystem} "停止并删除 SogouSvc 服务、移除 9 条防火墙例外、5 条 IE 提升策略、旧计划任务与推广快捷方式。开机自启保留，可在“纯净设置”中开关。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecNoARM} "删除 ARM64 专用 DLL/EXE（Resource_ARM、SearchCand_ARM、Install_ARM 等），x64 机器可安全移除。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecNoComponentAutoUpdate} "删除 SogouComMgr/ComponentConfig/SuggList 及 ProgramData 组件缓存，阻止 IChat、PDF、游戏中心等扩展被自动下载回来。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecNoNativeSettings} "删除 SGMyInput.exe 原生设置/个人中心 UI，开始菜单“设置”改为纯净设置。默认不勾选，保留原生设置页。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBlockSogouNetwork} "为 SGTool/SogouExe 等程序添加 Windows 防火墙出站阻止规则，防止扩展、皮肤、广告等被重新下载。需要管理员权限。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END

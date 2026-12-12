@@ -60,7 +60,14 @@
 | `SogouPyPreloader` 开机自启 | **保留**，由“纯净设置”开关 |
 | 设置/设置向导/输入法管理器/修复器快捷方式 | **保留** |
 
-## 5. 默认写入值
+## 5. 原生 UI / 扩展自动下载
+
+- 原生设置页 `SGMyInput.exe` 默认保留；可选勾选“删除原生设置/个人中心 UI”后删除，并把“设置”快捷方式指向 `CleanerSouGouIME 纯净设置`。
+- 默认删除皮肤盒子/推广快捷方式、`AppBox`、`SGBizLauncher`、`SGWebRender`、`pandorabox.cupf`，并关闭广告/弹窗/状态栏推荐。
+- `NoComponentAutoUpdate=1`（默认）时删除 `Components\SogouComMgr.exe`、`ComponentConfig.ini`、`SuggList*.ini`、`SogouComponents` 注册表、`ProgramData/AppData` 组件缓存和 `%TEMP%\*.scpf`，阻止扩展被自动下载回来。
+- 不修改已签名二进制内部的按钮/标签页；UI 只做入口/资源/开关层面的精简。
+
+## 6. 默认写入值
 
 ```
 HKCU\Software\SogouInput

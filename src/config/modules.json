@@ -3,7 +3,6 @@
     "KeepTools": [
       "16.11.0.6387\\SGTool.exe",
       "16.11.0.6387\\SGWizard.exe",
-      "16.11.0.6387\\SGMyInput.exe",
       "16.11.0.6387\\SGMiniBrowserHelperHost.dll",
       "16.11.0.6387\\tab_sdk.dll",
       "16.11.0.6387\\SogouImeRepair.exe",
@@ -11,6 +10,12 @@
       "16.11.0.6387\\HWSignature.dll",
       "16.11.0.6387\\ZipLib.dll",
       "16.11.0.6387\\ZipLib64.dll"
+    ],
+    "KeepNativeSettings": [
+      "16.11.0.6387\\SGMyInput.exe",
+      "16.11.0.6387\\skin_recommend.cupf",
+      "16.11.0.6387\\skin_btn_tips.cupf",
+      "16.11.0.6387\\SkinPreview"
     ],
     "KeepKaomoji": [
       "16.11.0.6387\\SGKaomoji.exe",

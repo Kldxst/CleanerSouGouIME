@@ -74,6 +74,8 @@ lite 版不内嵌官方安装包，安装前有两种来源：
 |---|---|
 | `CleanSystem`（默认 1） | 停止/删除 `SogouSvc`；删除 `SogouImeMgr` 计划任务；删除 9 条防火墙例外；删除 5 条 IE 提升策略；删除推广快捷方式；删除 `SogouExtension`/`ppup`/`store.user`/`ErrorReport`。**不删除** `SogouPyPreloader`（开机自启），该功能由“纯净设置”控制 |
 | `NoARM`（默认 1） | 删除 `*_ARM.dll`、`*_ARM.exe`、`SearchCand*_ARM.dll` |
+| `NoComponentAutoUpdate`（默认 1） | 无组件选择时删除整个 `Components`（含 `SogouComMgr.exe`/`ComponentConfig.ini`）、`SogouComponents` 注册表、`ProgramData/AppData` 组件缓存、`%TEMP%\*.scpf`，阻止扩展被自动下载回来 |
+| `BlockSogouNetwork`（默认 1） | 为 `SGTool.exe`、`SogouImeBroker.exe`、`SogouExe.exe`、`SogouSvc.exe`、`SogouComMgr.exe`、`SogouCloud.exe`、`PinyinUp.exe`、`SGDownload.exe` 添加 Windows 防火墙出站阻止规则 |
 
 ## 3. 纯净设置工具
 
@@ -85,6 +87,8 @@ lite 版不内嵌官方安装包，安装前有两种来源：
 - “默认输入法设置向导”（`SGWizard.exe --appid=wizard`）。
 
 它只操作 HKCU，不需要管理员权限。开机自启不属于安装组件，安装时默认保留。
+
+安装器另有一个默认不勾选的“删除原生设置/个人中心 UI”选项：勾选后删除 `SGMyInput.exe` 及皮肤推荐资源，`设置.lnk` 指向 `CleanerSouGouIME 纯净设置`。默认保留原生设置，避免设置入口失效。
 
 ## 4. 默认值写入
 
