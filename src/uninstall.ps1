@@ -16,6 +16,10 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $script:LogPath = Join-Path $env:TEMP 'CleanerSouGouIME-uninstall.log'
+# Actual uninstall should start a fresh log; DryRun tests keep appending.
+if (-not $DryRun -and (Test-Path -LiteralPath $script:LogPath)) {
+    Remove-Item -LiteralPath $script:LogPath -Force -ErrorAction SilentlyContinue
+}
 $script:ErrorCount = 0
 $script:NeedsReboot = $false
 $script:NativeReady = $false
