@@ -76,18 +76,37 @@ public static class CleanerNativeFile {
     }
 }
 
+function Add-PendingDelete {
+    param([string]$Path)
+    try {
+        $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager'
+        $current = (Get-ItemProperty -LiteralPath $key -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
+        $entry = '\??\' + $Path
+        $new = @($entry, '')
+        if ($current) { $new = @($current) + $new }
+        Set-ItemProperty -LiteralPath $key -Name PendingFileRenameOperations -Value $new -Type MultiString -ErrorAction Stop
+        $script:NeedsReboot = $true
+        Write-Log "pending delete on reboot: $Path"
+        return $true
+    } catch {
+        Write-Log "WARN pending delete failed: $Path : $($_.Exception.Message)"
+        return $false
+    }
+}
+
 function Schedule-DeleteOnReboot {
     param([string]$Path)
     Initialize-NativeFile
-    if (-not $script:NativeFileReady) { return $false }
-    try {
-        if ([CleanerNativeFile]::MoveFileEx($Path, $null, 0x4)) {
-            $script:NeedsReboot = $true
-            Write-Log "scheduled delete on reboot: $Path"
-            return $true
-        }
-    } catch { }
-    return $false
+    if ($script:NativeFileReady) {
+        try {
+            if ([CleanerNativeFile]::MoveFileEx($Path, $null, 0x4)) {
+                $script:NeedsReboot = $true
+                Write-Log "scheduled delete on reboot: $Path"
+                return $true
+            }
+        } catch { }
+    }
+    return (Add-PendingDelete $Path)
 }
 
 function Remove-FileWithRetry {
