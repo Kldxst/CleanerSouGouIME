@@ -4,6 +4,8 @@
       "16.11.0.6387\\SGTool.exe",
       "16.11.0.6387\\SGWizard.exe",
       "16.11.0.6387\\SGMyInput.exe",
+      "16.11.0.6387\\SGMiniBrowserHelperHost.dll",
+      "16.11.0.6387\\tab_sdk.dll",
       "16.11.0.6387\\SogouImeRepair.exe",
       "16.11.0.6387\\Install64.exe",
       "16.11.0.6387\\HWSignature.dll",
@@ -22,8 +24,6 @@
     "KeepSmartAssistant": [
       "16.11.0.6387\\SGSmartAssistant.exe",
       "16.11.0.6387\\SGSpeechManage.dll",
-      "16.11.0.6387\\SGMiniBrowserHelperHost.dll",
-      "16.11.0.6387\\tab_sdk.dll",
       "16.11.0.6387\\SogouToolkits.exe",
       "16.11.0.6387\\SogouToolkitsCore.dll"
     ],

@@ -1,4 +1,4 @@
-﻿# 设计说明
+# 设计说明
 
 ## 1. 为什么采用“包装器 + 安装后清理”
 
@@ -59,7 +59,7 @@ lite 版不内嵌官方安装包，安装前有两种来源：
 | `KeepTools`（默认 1，安装器中必选） | 保留 `SGTool.exe`、`SGWizard.exe`、`SGMyInput.exe`、`SogouImeRepair.exe`、`Install64.exe`、`HWSignature.dll`、`ZipLib*.dll` |
 | `KeepKaomoji` | `SGKaomoji.exe`、`SGKaomoji.cupf`、`kaomoji_sugg.bin` |
 | `KeepScreenshot` | `screencapture.exe`、`screencapture.cupf` |
-| `KeepSmartAssistant` | `SGSmartAssistant.exe`、`SGSpeechManage.dll`、`SGMiniBrowserHelperHost.dll`、`tab_sdk.dll`、`SogouToolkits*` |
+| `KeepSmartAssistant` | `SGSmartAssistant.exe`、`SGSpeechManage.dll`、`SogouToolkits*`（`SGMiniBrowserHelperHost.dll`、`tab_sdk.dll` 保留给原生设置页） |
 | `KeepSkinBox` | `skin_recommend.cupf`、`skin_btn_tips.cupf`（`SGMyInput.exe` 保留给原生设置） |
 | `KeepCloud` | `SogouCloud.exe`、`networkbase.dll`、`SGCurlHelper.dll` |
 | `KeepAccount` | `userNetSchedule.exe` |
