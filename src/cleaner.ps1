@@ -28,6 +28,8 @@ if ([string]::IsNullOrWhiteSpace($ModulesFile)) { $ModulesFile = Join-Path $scri
 if ([string]::IsNullOrWhiteSpace($ComponentsFile)) { $ComponentsFile = Join-Path $script:ScriptDir 'config\components.json' }
 $script:ErrorCount = 0
 $script:Options = @{}
+$script:NeedsReboot = $false
+$script:NativeFileReady = $false
 
 $InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 $script:LogPath = Join-Path $InstallDir 'CleanerSouGouIME.log'
@@ -57,6 +59,86 @@ function Get-Opt {
     return $Default
 }
 
+function Initialize-NativeFile {
+    if ($script:NativeFileReady) { return }
+    try {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class CleanerNativeFile {
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern bool MoveFileEx(string lpExistingFileName, string lpNewFileName, int dwFlags);
+}
+"@ -ErrorAction Stop
+        $script:NativeFileReady = $true
+    } catch {
+        $script:NativeFileReady = $false
+    }
+}
+
+function Schedule-DeleteOnReboot {
+    param([string]$Path)
+    Initialize-NativeFile
+    if (-not $script:NativeFileReady) { return $false }
+    try {
+        if ([CleanerNativeFile]::MoveFileEx($Path, $null, 0x4)) {
+            $script:NeedsReboot = $true
+            Write-Log "scheduled delete on reboot: $Path"
+            return $true
+        }
+    } catch { }
+    return $false
+}
+
+function Remove-FileWithRetry {
+    param([string]$Path)
+    $lastError = $null
+    for ($i = 1; $i -le 4; $i++) {
+        try {
+            Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
+            Write-Log "removed: $Path"
+            return $true
+        } catch {
+            $lastError = $_.Exception.Message
+            Start-Sleep -Milliseconds 350
+        }
+    }
+    if (Schedule-DeleteOnReboot $Path) { return $true }
+    $script:ErrorCount++
+    Write-Log "ERROR remove $Path : $lastError"
+    return $false
+}
+
+function Remove-TreeWithRetry {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if (-not $item) { return }
+
+    if (-not $item.PSIsContainer) {
+        [void](Remove-FileWithRetry $Path)
+        return
+    }
+
+    Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending |
+        ForEach-Object { [void](Remove-FileWithRetry $_.FullName) }
+
+    Get-ChildItem -LiteralPath $Path -Recurse -Force -Directory -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending |
+        ForEach-Object {
+            try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop }
+            catch { [void](Schedule-DeleteOnReboot $_.FullName) }
+        }
+
+    try {
+        Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
+        Write-Log "removed: $Path"
+    } catch {
+        [void](Schedule-DeleteOnReboot $Path)
+    }
+}
+
 function Remove-PathSafe {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { return }
@@ -67,13 +149,7 @@ function Remove-PathSafe {
     }
     if (-not (Test-Path -LiteralPath $full)) { return }
     if ($DryRun) { Write-Log "DRY remove: $full"; return }
-    try {
-        Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction Stop
-        Write-Log "removed: $full"
-    } catch {
-        $script:ErrorCount++
-        Write-Log "ERROR remove $full : $($_.Exception.Message)"
-    }
+    Remove-TreeWithRetry $full
 }
 
 function Remove-RelativePattern {
@@ -141,16 +217,37 @@ function Remove-Shortcut {
 
 function Stop-SogouProcesses {
     param([string[]]$Names)
-    foreach ($name in $Names) {
-        Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
-            if ($DryRun) { Write-Log "DRY stop process: $($_.ProcessName) ($($_.Id))"; return }
-            try { Stop-Process -Id $_.Id -Force -ErrorAction Stop; Write-Log "stopped process: $($_.ProcessName) ($($_.Id))" } catch { }
+    if ($DryRun) {
+        foreach ($name in $Names) {
+            Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Log "DRY stop process: $($_.ProcessName) ($($_.Id))"
+            }
         }
+        return
+    }
+    for ($round = 1; $round -le 3; $round++) {
+        $found = $false
+        foreach ($name in $Names) {
+            Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+                $found = $true
+                try {
+                    & taskkill.exe /F /T /PID $_.Id 2>$null | Out-Null
+                    Write-Log "stopped process: $($_.ProcessName) ($($_.Id))"
+                } catch {
+                    try { Stop-Process -Id $_.Id -Force -ErrorAction Stop } catch { }
+                }
+            }
+        }
+        if (-not $found) { break }
+        Start-Sleep -Milliseconds 500
     }
 }
 
 function Remove-Components {
     param($Components)
+    if (-not $DryRun) {
+        Stop-SogouProcesses -Names @($modules.processNames)
+    }
     $compDir = Join-Path $InstallDir 'Components'
     if (-not (Test-Path -LiteralPath $compDir)) { return }
 
@@ -160,10 +257,11 @@ function Remove-Components {
     }
 
     if ($selected.Count -eq 0) {
-        Write-Log 'No optional components selected: removing Components folder.'
-        Remove-PathSafe $compDir
-        Remove-RegKeySafe 'HKLM:\Software\SogouComponents'
-        Remove-RegKeySafe 'HKLM:\Software\WOW6432Node\SogouComponents'
+        Write-Log 'No optional components selected: removing component folders, keeping SogouComMgr for uninstall.'
+        # Keep the Components root files (SogouComMgr.exe, ComponentConfig.ini,
+        # HWSignature.dll, ZipLib*.dll): the official uninstaller uses them.
+        Get-ChildItem -LiteralPath $compDir -Force -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Remove-PathSafe $_.FullName }
         return
     }
 
@@ -248,8 +346,25 @@ function Remove-FirewallRules {
 function Repair-SettingsShortcut {
     if ($DryRun) { return }
     $sgtool = Join-Path $InstallDir '16.11.0.6387\SGTool.exe'
+    $myinput = Join-Path $InstallDir '16.11.0.6387\SGMyInput.exe'
     $sogouexe = Join-Path $InstallDir 'SogouExe\SogouExe.exe'
-    if (-not (Test-Path -LiteralPath $sgtool) -or -not (Test-Path -LiteralPath $sogouexe)) { return }
+    if (-not (Test-Path -LiteralPath $sogouexe)) { return }
+
+    # Native property page is SGMyInput.exe -page=confignormal. The old
+    # fallback to SGTool --appid=config opened the IME manager instead.
+    if (Test-Path -LiteralPath $myinput) {
+        $target = $myinput
+        $arguments = '"' + $myinput + '" -page=confignormal'
+        $description = '搜狗输入法设置'
+        $linkName = '设置.lnk'
+    } elseif (Test-Path -LiteralPath $sgtool) {
+        $target = $sgtool
+        $arguments = '"' + $sgtool + '" -line 0 -border --appid=config /m'
+        $description = '搜狗输入法管理器'
+        $linkName = '输入法管理器.lnk'
+    } else {
+        return
+    }
 
     $dirs = @(
         (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\搜狗输入法'),
@@ -257,16 +372,19 @@ function Repair-SettingsShortcut {
     )
     foreach ($dir in $dirs) {
         if (-not (Test-Path -LiteralPath $dir)) { continue }
+        if ($linkName -eq '输入法管理器.lnk') {
+            Remove-Item -LiteralPath (Join-Path $dir '设置.lnk') -Force -ErrorAction SilentlyContinue
+        }
         try {
             $ws = New-Object -ComObject WScript.Shell
-            $lnk = $ws.CreateShortcut((Join-Path $dir '设置.lnk'))
+            $lnk = $ws.CreateShortcut((Join-Path $dir $linkName))
             $lnk.TargetPath = $sogouexe
-            $lnk.Arguments = '"' + $sgtool + '" --appid=config'
-            $lnk.WorkingDirectory = Split-Path -Parent $sgtool
-            $lnk.IconLocation = "$sgtool,0"
-            $lnk.Description = '搜狗输入法设置'
+            $lnk.Arguments = $arguments
+            $lnk.WorkingDirectory = Split-Path -Parent $target
+            $lnk.IconLocation = "$target,0"
+            $lnk.Description = $description
             $lnk.Save()
-            Write-Log "recreated settings shortcut: $dir\设置.lnk"
+            Write-Log "recreated settings shortcut: $dir\$linkName"
         } catch {
             Write-Log "WARN settings shortcut failed: $dir : $($_.Exception.Message)"
         }
@@ -290,6 +408,11 @@ try { $modules = Get-Content -LiteralPath $ModulesFile -Raw -Encoding UTF8 | Con
 try { $components = Get-Content -LiteralPath $ComponentsFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Log "ERROR reading components.json: $($_.Exception.Message)" }
 
 if ($modules) {
+    if ((Get-Opt 'CleanSystem' $true) -and -not $SkipSystem -and -not $DryRun) {
+        & sc.exe stop SogouSvc 2>$null | Out-Null
+        Start-Sleep -Milliseconds 600
+        & sc.exe delete SogouSvc 2>$null | Out-Null
+    }
     Stop-SogouProcesses -Names @($modules.processNames)
 
     # Optional modules: delete any group that was not explicitly kept.
@@ -298,6 +421,9 @@ if ($modules) {
     foreach ($prop in $modules.optional.PSObject.Properties) {
         $defaultKeep = ($prop.Name -eq 'KeepTools')
         if (-not (Get-Opt $prop.Name $defaultKeep)) {
+            if (@('KeepSmartAssistant', 'KeepCloud', 'KeepTelemetry', 'KeepPromo') -contains $prop.Name) {
+                Stop-SogouProcesses -Names @($modules.processNames)
+            }
             Write-Log "clean module group: $($prop.Name)"
             foreach ($rel in @($prop.Value)) { Remove-RelativePattern $rel }
         } else {
@@ -381,7 +507,10 @@ Set-RegDword 'HKCU:\Software\SogouInput.ppup' 'NewsDisabledEx' 1
 
 # If SGMyInput was removed, repoint the Settings shortcut to SGTool.
 $myInput = Join-Path $InstallDir '16.11.0.6387\SGMyInput.exe'
-if (-not (Test-Path -LiteralPath $myInput)) { Repair-SettingsShortcut }
+if (-not (Test-Path -LiteralPath $myInput)) {
+    Write-Log 'WARN SGMyInput.exe is missing; native settings page will not open. Reinstall the official package or uninstall first.'
+    Repair-SettingsShortcut
+}
 
 # Marker
 if (-not $DryRun) {
@@ -397,6 +526,9 @@ if (-not $DryRun) {
     } catch { }
 }
 
+if ($script:NeedsReboot) {
+    Write-Log 'Some locked files were scheduled for deletion on reboot. Please reboot to finish cleanup.'
+}
 if ($script:ErrorCount -gt 0) {
     Write-Log "Finished with $($script:ErrorCount) error(s)."
     exit 2

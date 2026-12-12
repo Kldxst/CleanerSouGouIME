@@ -22,14 +22,15 @@
 |---|---|---|---|
 | 工具/设置 | `SGTool.exe` | **保留** | 设置、托盘、组件入口 |
 | 工具/设置 | `SGWizard.exe` | **保留** | 默认输入法设置向导 |
+| 工具/设置 | `SGMyInput.exe` | **保留** | 原生属性设置页（`-page=confignormal`） |
 | 工具/设置 | `SogouImeRepair.exe` | **保留** | 修复器 |
 | 工具/设置 | `Install64.exe`、`HWSignature.dll`、`ZipLib*.dll` | **保留** | IME 注册/校验/解压 |
 | 颜文字 | `SGKaomoji.exe`、`SGKaomoji.cupf`、`kaomoji_sugg.bin` | 关 | 颜文字面板 |
 | 截图 | `screencapture.exe`、`screencapture.cupf` | 关 | 屏幕截图 |
 | 语音/OCR/工具箱 | `SGSmartAssistant.exe`、`SGSpeechManage.dll`、`SGMiniBrowserHelperHost.dll`、`tab_sdk.dll`、`SogouToolkits*` | 关 | 工具箱、语音、OCR |
-| 皮肤盒子 | `SGMyInput.exe`、`skin_recommend.cupf`、`skin_btn_tips.cupf`、`SkinPreview\` | 关 | 个人中心、皮肤推荐 |
+| 皮肤推荐资源 | `skin_recommend.cupf`、`skin_btn_tips.cupf` | 关 | 皮肤推荐气泡；`SGMyInput.exe` 原生设置程序保留 |
 | 云输入 | `SogouCloud.exe`、`networkbase.dll`、`SGCurlHelper.dll` | 关 | 云候选、云词库、CEF 页面 |
-| 账户同步 | `userNetSchedule.exe`、`SGMyInput.exe` | 关 | 账户同步调度 |
+| 账户同步 | `userNetSchedule.exe` | 关 | 账户同步调度；`SGMyInput.exe` 保留给设置页 |
 | 搜索候选 | `SearchCand.dll`、`SearchCand64.dll`、`SearchCand*_ARM.dll` | 关 | 候选中的联网搜索推荐 |
 | 自动更新 | `PinyinUp.exe`、`SGDownload.exe`、`shiply.dll`、`sogou_torrent.dll` | 关 | 自动升级、P2P、Shiply 热更新 |
 | 遥测/反馈 | `beacon_sdk*.dll`、`qimei*.dll`、`Sogoulog*.dll`、`crashrpt.exe`、`sgfeedbackhelper.exe`、`bugly\` | 关 | 埋点、设备指纹、日志、崩溃反馈 |

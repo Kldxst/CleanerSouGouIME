@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
 .SYNOPSIS
     Build CleanerSouGouIME installers.
@@ -41,8 +41,10 @@ function Ensure-Utf8Bom {
 
 Ensure-Utf8Bom (Join-Path $root 'src\installer.nsi')
 Ensure-Utf8Bom (Join-Path $root 'src\settings.nsi')
+Ensure-Utf8Bom (Join-Path $root 'src\uninstall.nsi')
 Ensure-Utf8Bom (Join-Path $root 'src\cleaner.ps1')
 Ensure-Utf8Bom (Join-Path $root 'src\download.ps1')
+Ensure-Utf8Bom (Join-Path $root 'src\uninstall.ps1')
 
 Push-Location $root
 try {
@@ -70,6 +72,11 @@ try {
     Write-Host "Building settings tool: $settingsOut"
     & $NsisPath /V2 "/DOUTPUT_FILE=$settingsOut" (Join-Path $root 'src\settings.nsi')
     if ($LASTEXITCODE -ne 0) { throw "settings build failed with code $LASTEXITCODE" }
+
+    $uninstallOut = Join-Path $outDirFull 'CleanerSouGouIME-uninstall.exe'
+    Write-Host "Building uninstaller: $uninstallOut"
+    & $NsisPath /V2 "/DOUTPUT_FILE=$uninstallOut" (Join-Path $root 'src\uninstall.nsi')
+    if ($LASTEXITCODE -ne 0) { throw "uninstaller build failed with code $LASTEXITCODE" }
 
     $defines = @()
     if ($Test) {

@@ -119,11 +119,11 @@ Function OnOpenSettings
     MessageBox MB_ICONEXCLAMATION "找不到 SogouExe.exe：$InstallDir\SogouExe"
     Return
   ${EndIf}
-  ${IfNot} ${FileExists} "$InstallDir\16.11.0.6387\SGTool.exe"
-    MessageBox MB_ICONEXCLAMATION "找不到 SGTool.exe：$InstallDir\16.11.0.6387"
+  ${IfNot} ${FileExists} "$InstallDir\16.11.0.6387\SGMyInput.exe"
+    MessageBox MB_ICONEXCLAMATION "找不到 SGMyInput.exe：$InstallDir\16.11.0.6387"
     Return
   ${EndIf}
-  Exec '"$InstallDir\SogouExe\SogouExe.exe" "$InstallDir\16.11.0.6387\SGTool.exe" --appid=config'
+  Exec '"$InstallDir\SogouExe\SogouExe.exe" "$InstallDir\16.11.0.6387\SGMyInput.exe" -page=confignormal'
 FunctionEnd
 
 Function OnOpenWizard

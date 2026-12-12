@@ -42,13 +42,14 @@ VIAddVersionKey /LANG=2052 "ProductVersion" "${APP_VERSION}"
 !define MUI_ICON "assets\app.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "欢迎使用搜狗输入法纯净安装器"
-!define MUI_WELCOMEPAGE_TEXT "本工具会调用官方搜狗输入法安装包，并按你的选择移除账号、广告、推广、皮肤盒子、自动更新、搜索候选、遥测等非必要模块。$\r$\n$\r$\n核心输入、词库、补全、联想、设置与修复功能默认保留。$\r$\n$\r$\n本工具为非官方项目，不包含也不分发搜狗安装包。"
+!define MUI_WELCOMEPAGE_TEXT "本工具会先检测是否已安装搜狗输入法：$\r$\n· 已安装：跳过下载/官方安装，直接进入精简选择；$\r$\n· 未安装：调用官方安装包完成安装，再按选择精简。$\r$\n$\r$\n会移除账号、广告、推广、皮肤盒子、自动更新、搜索候选、遥测等非必要模块；核心输入、词库、补全、联想、设置与修复默认保留。$\r$\n$\r$\n本工具为非官方项目，不包含也不分发搜狗安装包。"
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_TITLE "安装完成"
-!define MUI_FINISHPAGE_TEXT "搜狗输入法已按你的选择完成安装。$\r$\n$\r$\n建议重启一次以使输入法注册完全生效。"
+!define MUI_FINISHPAGE_TEXT "搜狗输入法已按你的选择完成安装/精简。$\r$\n$\r$\n建议重启一次以使输入法注册和文件清理完全生效。"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryLeave
 !insertmacro MUI_PAGE_DIRECTORY
 !ifndef EMBED_ORIGINAL
   Page custom SelectOriginalPage SelectOriginalPageLeave
@@ -59,6 +60,10 @@ VIAddVersionKey /LANG=2052 "ProductVersion" "${APP_VERSION}"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 Var OriginalInstaller
+Var ExistingInstall
+Var ExistingVersion
+Var ExistingPath
+Var SkipOfficial
 !ifndef EMBED_ORIGINAL
 Var OriginalDialog
 Var OriginalPathEdit
@@ -93,17 +98,66 @@ Function .onInit
     ${EndIf}
   !endif
 
-  ; Existing installation warning.
-  ReadRegStr $0 HKLM "Software\SogouInput" ""
-  ${If} $0 != ""
-    MessageBox MB_YESNO|MB_ICONQUESTION "检测到已安装搜狗输入法：$\r$\n$0$\r$\n$\r$\n继续将覆盖安装并按本次选择精简。是否继续？" IDYES continue_install
-    Abort
+  ; Detect an existing Sogou installation. If the core is present we skip the
+  ; official installer/download entirely and go straight to component cleanup.
+  StrCpy $ExistingInstall 0
+  StrCpy $ExistingVersion ""
+  StrCpy $ExistingPath ""
+  StrCpy $SkipOfficial 0
+
+  ReadRegStr $ExistingVersion HKLM "Software\SogouInput" "Version"
+  ReadRegStr $ExistingPath HKLM "Software\SogouInput" ""
+  ${If} $ExistingVersion == ""
+    ReadRegStr $ExistingVersion HKLM "Software\WOW6432Node\SogouInput" "Version"
+    ReadRegStr $ExistingPath HKLM "Software\WOW6432Node\SogouInput" ""
   ${EndIf}
-  continue_install:
+  ${If} $ExistingVersion == ""
+    ; 64-bit view (in case Sogou was installed by a 64-bit installer).
+    SetRegView 64
+    ReadRegStr $ExistingVersion HKLM "Software\SogouInput" "Version"
+    ReadRegStr $ExistingPath HKLM "Software\SogouInput" ""
+    SetRegView 32
+  ${EndIf}
+
+  ${If} $ExistingVersion != ""
+  ${AndIf} $ExistingPath != ""
+  ${AndIf} ${FileExists} "$ExistingPath\16.11.0.6387\Resource.dll"
+  ${AndIf} ${FileExists} "$ExistingPath\16.11.0.6387\SGMyInput.exe"
+  ${AndIf} ${FileExists} "$ExistingPath\SogouExe\SogouExe.exe"
+    StrCpy $ExistingInstall 1
+    StrCpy $SkipOfficial 1
+    StrCpy $INSTDIR $ExistingPath
+    !ifndef EMBED_ORIGINAL
+      StrCpy $AutoDownload 0
+    !endif
+    IfSilent +2
+    MessageBox MB_OK|MB_ICONINFORMATION "检测到已安装搜狗输入法（版本 $ExistingVersion）。$\r$\n安装目录：$ExistingPath$\r$\n$\r$\n将跳过官方安装/下载，直接进入精简选择。"
+  ${ElseIf} $ExistingVersion != ""
+    IfSilent +2
+    MessageBox MB_ICONEXCLAMATION "检测到搜狗输入法注册表（版本 $ExistingVersion），但安装目录不完整：$\r$\n$ExistingPath$\r$\n$\r$\n将按新安装处理，尝试修复/覆盖安装。"
+  ${EndIf}
+
+  !ifdef TEST_MODE
+    ; Test mode must never touch a real Sogou installation.
+    StrCpy $ExistingInstall 0
+    StrCpy $SkipOfficial 0
+    StrCpy $ExistingPath ""
+  !endif
+FunctionEnd
+
+Function DirectoryLeave
+  ; Existing install: always clean the detected directory, even if the user
+  ; edited the path box.
+  ${If} $ExistingInstall == 1
+    StrCpy $INSTDIR $ExistingPath
+  ${EndIf}
 FunctionEnd
 
 !ifndef EMBED_ORIGINAL
 Function SelectOriginalPage
+  ${If} $ExistingInstall == 1
+    Abort
+  ${EndIf}
   !insertmacro MUI_HEADER_TEXT "选择官方安装包" "请选择官方下载的 sogou_pinyin_guanwang16.11.exe（约 215 MB）"
 
   nsDialogs::Create 1018
@@ -358,6 +412,7 @@ Section "-Install" SecInstall
   File /oname=modules.json "config\modules.json"
   File /oname=components.json "config\components.json"
   File /oname=CleanerSouGouIMESettings.exe "..\dist\CleanerSouGouIMESettings.exe"
+  File /oname=CleanerSouGouIME-uninstall.exe "..\dist\CleanerSouGouIME-uninstall.exe"
 
   ; Official installer: embedded in full build, user-selected in lite build.
   !ifdef TEST_MODE
@@ -374,68 +429,88 @@ Section "-Install" SecInstall
   !endif
 
   !ifndef EMBED_ORIGINAL
-    ${If} $AutoDownload == 1
-      ${If} $OriginalInstaller == ""
-        DetailPrint "正在自动下载官方安装包..."
-        DetailPrint "下载地址：$DownloadUrl"
-        nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\download.ps1" -Url "$DownloadUrl" -OutFile "$PLUGINSDIR\sogou_pinyin_guanwang16.11.exe"'
-        Pop $DownloadResult
-        ${If} $DownloadResult != 0
-          MessageBox MB_ICONSTOP|MB_OK "自动下载失败。$\r$\n$\r$\n请手动下载官方搜狗输入法安装包，重新运行本工具，在“选择官方安装包”页取消自动下载并选择本地文件。"
-          Abort
+    ${If} $SkipOfficial == 1
+      DetailPrint "检测到已安装搜狗输入法，跳过官方安装包下载。"
+    ${Else}
+      ${If} $AutoDownload == 1
+        ${If} $OriginalInstaller == ""
+          DetailPrint "正在自动下载官方安装包..."
+          DetailPrint "下载地址：$DownloadUrl"
+          nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\download.ps1" -Url "$DownloadUrl" -OutFile "$PLUGINSDIR\sogou_pinyin_guanwang16.11.exe"'
+          Pop $DownloadResult
+          ${If} $DownloadResult != 0
+            MessageBox MB_ICONSTOP|MB_OK "自动下载失败。$\r$\n$\r$\n请手动下载官方搜狗输入法安装包，重新运行本工具，在“选择官方安装包”页取消自动下载并选择本地文件。"
+            Abort
+          ${EndIf}
+          StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_pinyin_guanwang16.11.exe"
         ${EndIf}
-        StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_pinyin_guanwang16.11.exe"
       ${EndIf}
     ${EndIf}
   !endif
 
-  DetailPrint "正在调用官方安装引擎（静默安装）..."
-  DetailPrint "目标目录：$INSTDIR"
-  ; Pre-seed the install path instead of passing /D= on the command line:
-  ; Sogou's installer is a custom NSIS build and paths containing spaces /
-  ; parentheses (the default Program Files path) can make /D= parsing fail.
-  ${IfNot} ${FileExists} "$OriginalInstaller"
-    MessageBox MB_ICONSTOP|MB_OK "安装包不存在：$\r$\n$OriginalInstaller"
-    Abort
-  ${EndIf}
-  ${GetSize} "$OriginalInstaller" "/S=0K" $2 $3 $4
-  DetailPrint "安装包大小：$2 KB"
-
-  CreateDirectory "$INSTDIR"
-  FileOpen $9 "$INSTDIR\CleanerSouGouIME-install.log" w
-  FileWrite $9 "CleanerSouGouIME installer$\r$\n"
-  FileWrite $9 "Official installer: $OriginalInstaller$\r$\n"
-  FileWrite $9 "Size: $2 KB$\r$\n"
-
-  !ifdef TEST_MODE
-    ExecWait '"$OriginalInstaller" /S /D=$INSTDIR' $0
-  !else
-    WriteRegStr HKLM "Software\SogouInput" "" "$INSTDIR"
-    ExecWait '"$OriginalInstaller" /S' $0
-  !endif
-
-  ${If} $0 == -1
-    DetailPrint "首次启动返回 -1，尝试从安装目录重试（规避临时目录执行限制）..."
-    FileWrite $9 "First attempt returned -1; retrying from install dir.$\r$\n"
+  ${If} $SkipOfficial == 1
+    DetailPrint "检测到已安装搜狗输入法，跳过官方安装，直接精简现有文件。"
     CreateDirectory "$INSTDIR"
-    ${If} $OriginalInstaller != "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
-      CopyFiles /SILENT "$OriginalInstaller" "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
-      StrCpy $OriginalInstaller "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+    FileOpen $9 "$INSTDIR\CleanerSouGouIME-install.log" w
+    FileWrite $9 "Existing Sogou installation detected.$\r$\n"
+    FileWrite $9 "Official installer skipped. InstallDir: $INSTDIR$\r$\n"
+    FileClose $9
+  ${Else}
+    DetailPrint "正在调用官方安装引擎（静默安装）..."
+    DetailPrint "目标目录：$INSTDIR"
+    ; Pre-seed the install path instead of passing /D= on the command line:
+    ; Sogou's installer is a custom NSIS build and paths containing spaces /
+    ; parentheses (the default Program Files path) can make /D= parsing fail.
+    ${IfNot} ${FileExists} "$OriginalInstaller"
+      MessageBox MB_ICONSTOP|MB_OK "安装包不存在：$\r$\n$OriginalInstaller"
+      Abort
     ${EndIf}
-    ExecWait '"$OriginalInstaller" /S' $0
-  ${EndIf}
+    ${GetSize} "$OriginalInstaller" "/S=0K" $2 $3 $4
+    DetailPrint "安装包大小：$2 KB"
 
-  FileWrite $9 "Exit code: $0$\r$\n"
-  FileClose $9
+    CreateDirectory "$INSTDIR"
+    FileOpen $9 "$INSTDIR\CleanerSouGouIME-install.log" w
+    FileWrite $9 "CleanerSouGouIME installer$\r$\n"
+    FileWrite $9 "Official installer: $OriginalInstaller$\r$\n"
+    FileWrite $9 "Size: $2 KB$\r$\n"
 
-  ${If} $0 != 0
-    MessageBox MB_ICONSTOP|MB_OK "官方安装引擎返回错误代码：$0$\r$\n$\r$\n可能原因：$\r$\n1. 安装包不完整或被杀毒软件拦截；$\r$\n2. 当前用户没有管理员权限；$\r$\n3. 目标目录不可写。$\r$\n$\r$\n可尝试：关闭拦截、换一个安装目录，或手动运行官方安装包。$\r$\n$\r$\n详细日志：$INSTDIR\CleanerSouGouIME-install.log"
-    Abort
-  ${EndIf}
+    !ifdef TEST_MODE
+      ExecWait '"$OriginalInstaller" /S /D=$INSTDIR' $0
+    !else
+      WriteRegStr HKLM "Software\SogouInput" "" "$INSTDIR"
+      ExecWait '"$OriginalInstaller" /S' $0
+    !endif
 
-  ; Remove the fallback copy from the install root if we created it.
-  ${If} $OriginalInstaller == "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
-    Delete "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+    ${If} $0 == -1
+      DetailPrint "首次启动返回 -1，尝试从安装目录重试（规避临时目录执行限制）..."
+      FileWrite $9 "First attempt returned -1; retrying from install dir.$\r$\n"
+      CreateDirectory "$INSTDIR"
+      ${If} $OriginalInstaller != "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+        CopyFiles /SILENT "$OriginalInstaller" "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+        StrCpy $OriginalInstaller "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+      ${EndIf}
+      ExecWait '"$OriginalInstaller" /S' $0
+    ${EndIf}
+
+    FileWrite $9 "Exit code: $0$\r$\n"
+    FileClose $9
+
+    ${If} $0 != 0
+      ; The Sogou installer sometimes returns a non-zero code after it has
+      ; already copied the core files (for example when the same version is
+      ; already installed). Treat that as success if the core exists.
+      ${If} ${FileExists} "$INSTDIR\16.11.0.6387\Resource.dll"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "官方安装器返回代码 $0，但核心文件已经存在。$\r$\n将继续执行组件精简；如果输入法无法使用，请重启或先卸载后重装。$\r$\n$\r$\n日志：$INSTDIR\CleanerSouGouIME-install.log"
+      ${Else}
+        MessageBox MB_ICONSTOP|MB_OK "官方安装引擎返回错误代码：$0$\r$\n$\r$\n可能原因：$\r$\n1. 安装包不完整或被杀毒软件拦截；$\r$\n2. 当前用户没有管理员权限；$\r$\n3. 目标目录不可写。$\r$\n$\r$\n可尝试：关闭拦截、换一个安装目录，或手动运行官方安装包。$\r$\n$\r$\n详细日志：$INSTDIR\CleanerSouGouIME-install.log"
+        Abort
+      ${EndIf}
+    ${EndIf}
+
+    ; Remove the fallback copy from the install root if we created it.
+    ${If} $OriginalInstaller == "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+      Delete "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+    ${EndIf}
   ${EndIf}
 
   Sleep 2500
@@ -446,12 +521,26 @@ Section "-Install" SecInstall
   ${If} $1 != 0
     MessageBox MB_ICONEXCLAMATION|MB_OK "精简步骤返回代码 $1。$\r$\n安装已完成，但部分清理可能未生效。$\r$\n请查看：$INSTDIR\CleanerSouGouIME.log"
   ${EndIf}
+  ${IfNot} ${FileExists} "$INSTDIR\16.11.0.6387\SGMyInput.exe"
+    MessageBox MB_ICONEXCLAMATION|MB_OK "警告：原生设置组件 SGMyInput.exe 缺失，输入法设置将无法打开。$\r$\n$\r$\n请先卸载搜狗输入法，再重新运行本安装器；或手动运行官方安装包修复。"
+  ${EndIf}
 
-  ; Settings tool + shortcuts
+  ; Settings tool + uninstaller + shortcuts
   CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIMESettings.exe" "$INSTDIR\CleanerSouGouIMESettings.exe"
+  CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIME-uninstall.exe" "$INSTDIR\CleanerSouGouIME-uninstall.exe"
   SetShellVarContext current
   CreateDirectory "$SMPROGRAMS\搜狗输入法"
   CreateShortCut "$SMPROGRAMS\搜狗输入法\纯净设置.lnk" "$INSTDIR\CleanerSouGouIMESettings.exe" "" "$INSTDIR\CleanerSouGouIMESettings.exe" 0
+  CreateShortCut "$SMPROGRAMS\搜狗输入法\卸载 (纯净版).lnk" "$INSTDIR\CleanerSouGouIME-uninstall.exe" "" "$INSTDIR\CleanerSouGouIME-uninstall.exe" 0
+
+  ; Point the Apps & Features entry at our uninstaller. It tries the official
+  ; uninstaller first, then cleans leftovers if the official one is missing.
+  SetRegView 64
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "UninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe"'
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "QuietUninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe" /S'
+  SetRegView 32
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "UninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe"'
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sogou Input" "QuietUninstallString" '"$INSTDIR\CleanerSouGouIME-uninstall.exe" /S'
 
   ; Marker + copy of selected options
   CopyFiles /SILENT "$PLUGINSDIR\options.ini" "$INSTDIR\CleanerSouGouIME-options.ini"

@@ -1,4 +1,4 @@
-# 设计说明
+﻿# 设计说明
 
 ## 1. 为什么采用“包装器 + 安装后清理”
 
@@ -15,6 +15,14 @@
 - 不改核心二进制，不碰 `SogouPY.ime` / `SogouTSF64.dll`。
 
 代价是安装时会先落盘全部内容，再删除未选项；对 SSD 来说多写几百 MB，但换来可维护性与兼容性。
+
+安装器启动时会读取 `HKLM\Software\SogouInput`（含 `WOW6432Node`）的 `Version` 与默认安装路径，并检查 `16.11.0.6387\Resource.dll`、`SogouExe\SogouExe.exe`。若检测到完整安装：
+
+- 跳过官方安装包下载/选择页；
+- 跳过官方安装引擎；
+- 直接进入组件选择，对现有安装执行精简。
+
+只有未安装或安装不完整时才走“下载/选择官方安装包 → 官方安装 → 精简”的流程。
 
 lite 版不内嵌官方安装包，安装前有两种来源：
 
@@ -48,13 +56,13 @@ lite 版不内嵌官方安装包，安装前有两种来源：
 
 | options key | 删除内容 |
 |---|---|
-| `KeepTools`（默认 1） | 若为 0：删除 `SGTool.exe`、`SogouImeRepair.exe`、`Install64.exe`、`HWSignature.dll`、`ZipLib*.dll` |
+| `KeepTools`（默认 1，安装器中必选） | 保留 `SGTool.exe`、`SGWizard.exe`、`SGMyInput.exe`、`SogouImeRepair.exe`、`Install64.exe`、`HWSignature.dll`、`ZipLib*.dll` |
 | `KeepKaomoji` | `SGKaomoji.exe`、`SGKaomoji.cupf`、`kaomoji_sugg.bin` |
 | `KeepScreenshot` | `screencapture.exe`、`screencapture.cupf` |
 | `KeepSmartAssistant` | `SGSmartAssistant.exe`、`SGSpeechManage.dll`、`SGMiniBrowserHelperHost.dll`、`tab_sdk.dll`、`SogouToolkits*` |
-| `KeepSkinBox` | `SGMyInput.exe`、`skin_recommend.cupf`、`skin_btn_tips.cupf`、`SkinPreview` |
+| `KeepSkinBox` | `skin_recommend.cupf`、`skin_btn_tips.cupf`（`SGMyInput.exe` 保留给原生设置） |
 | `KeepCloud` | `SogouCloud.exe`、`networkbase.dll`、`SGCurlHelper.dll` |
-| `KeepAccount` | `userNetSchedule.exe`、`SGMyInput.exe` |
+| `KeepAccount` | `userNetSchedule.exe` |
 | `KeepSearch` | `SearchCand.dll`、`SearchCand64.dll`、`SearchCand*_ARM.dll` |
 | `KeepUpdate` | `PinyinUp.exe`、`SGDownload.exe`、`shiply.dll`、`sogou_torrent.dll` |
 | `KeepTelemetry` | `beacon_sdk*.dll`、`qimei*.dll`、`Sogoulog*.dll`、`crashrpt.exe`、`sgfeedbackhelper.exe`、`bugly\` |
@@ -73,7 +81,7 @@ lite 版不内嵌官方安装包，安装前有两种来源：
 
 - **开机自启**（默认开启）：写/删 `HKCU\...\Run\SogouPyPreloader`；
 - 搜索候选、云输入、广告/推广、新闻推送、遥测开关；
-- “打开输入法设置”（`SGTool.exe --appid=config`）；
+- “打开输入法设置”（`SGMyInput.exe -page=confignormal`）；
 - “默认输入法设置向导”（`SGWizard.exe --appid=wizard`）。
 
 它只操作 HKCU，不需要管理员权限。开机自启不属于安装组件，安装时默认保留。
@@ -112,7 +120,20 @@ NewsDisabledEx=1
 
 这些键是 Sogou 16.11 运行期使用的开关名（来自 `SGTool.exe` 字符串）。不同小版本可能忽略未知键；写入未知键不会造成副作用。
 
-## 5. 安全边界
+## 5. 卸载
+
+安装器在 `$INSTDIR` 放置 `CleanerSouGouIME-uninstall.exe`，并把 `UninstallString` / `QuietUninstallString` 改为它。卸载流程：
+
+1. 读取安装目录（注册表或 `$EXEDIR`）；
+2. 停止 `SogouSvc`，结束搜狗进程；
+3. 若 `16.11.0.6387\Uninstall\Uninstall.exe` 存在，先静默调用它（120 秒超时）；
+4. 无论官方卸载是否成功，强制删除安装目录、服务、注册表、快捷方式、防火墙规则；
+5. 删除 `Keyboard Layouts` 中 `Ime File` 匹配 Sogou 的布局，以及 `System32`/`SysWOW64` 下的 `SogouPY.ime`、`SogouTSF.ime` 等；
+6. 默认保留 `%APPDATA%\SogouInput` 用户词库；`-RemoveUserData` 可删除。
+
+这样即使官方卸载器被误删/损坏，也不会出现“无法卸载”。
+
+## 6. 安全边界
 
 `cleaner.ps1` 的 `Remove-PathSafe` 只允许删除 `$InstallDir` 下的路径；任何越界路径会记录 `SKIP outside install dir` 并跳过。注册表/快捷方式/防火墙操作只在 `CleanSystem=1` 且未传 `-SkipSystem` 时执行。
 
@@ -123,7 +144,7 @@ NewsDisabledEx=1
 - 不写入 `HKLM` 的输入法注册表（由官方安装器完成）；
 - 不卸载/禁用 Windows 自带输入法。
 
-## 6. 测试模式
+## 7. 测试模式
 
 `build.ps1 -Test` 会编译一个 `RequestExecutionLevel user` 的测试版，内嵌一个假的 `fake_setup.exe`（只创建目录和占位文件），用于验证：
 
@@ -134,10 +155,10 @@ NewsDisabledEx=1
 
 测试模式不会调用真实搜狗安装器、不会写服务/防火墙，只会在临时目录里操作文件（仍会写 HKCU 默认值，测试后请清理 `HKCU\Software\SogouInput*`）。
 
-## 7. 已知限制
+## 8. 已知限制
 
 1. 官方安装器会先安装全部组件，再删除未选项；安装时间/磁盘写入不会减少。
-2. 删除 `SGMyInput.exe` 后，部分账户/皮肤页面不可用；设置快捷方式会重指到 `SGTool.exe --appid=config`。
+2. `SGMyInput.exe` 是原生属性设置页，默认保留；若它缺失，设置页无法打开，需要重新安装/修复。
 3. 删除 `SogouCloud.exe` 后，云候选/云词库/账户页不可用；本地输入不受影响。
 4. 删除 `SogouSvc` 后，修复器/组件安装/提权相关功能可能不可用；需要时可取消“性能净化”。
 5. 官方安装器升级会恢复被删文件；纯净版默认移除自动更新，升级需卸载后重装。

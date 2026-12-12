@@ -3,6 +3,7 @@
     "KeepTools": [
       "16.11.0.6387\\SGTool.exe",
       "16.11.0.6387\\SGWizard.exe",
+      "16.11.0.6387\\SGMyInput.exe",
       "16.11.0.6387\\SogouImeRepair.exe",
       "16.11.0.6387\\Install64.exe",
       "16.11.0.6387\\HWSignature.dll",
@@ -26,20 +27,14 @@
       "16.11.0.6387\\SogouToolkits.exe",
       "16.11.0.6387\\SogouToolkitsCore.dll"
     ],
-    "KeepSkinBox": [
-      "16.11.0.6387\\SGMyInput.exe",
-      "16.11.0.6387\\skin_recommend.cupf",
-      "16.11.0.6387\\skin_btn_tips.cupf",
-      "16.11.0.6387\\SkinPreview"
-    ],
+    "KeepSkinBox": [],
     "KeepCloud": [
       "16.11.0.6387\\SogouCloud.exe",
       "16.11.0.6387\\networkbase.dll",
       "16.11.0.6387\\SGCurlHelper.dll"
     ],
     "KeepAccount": [
-      "16.11.0.6387\\userNetSchedule.exe",
-      "16.11.0.6387\\SGMyInput.exe"
+      "16.11.0.6387\\userNetSchedule.exe"
     ],
     "KeepSearch": [
       "16.11.0.6387\\SearchCand.dll",
@@ -68,9 +63,7 @@
       "16.11.0.6387\\SGBizLauncher.exe",
       "16.11.0.6387\\SGWebRender.exe",
       "16.11.0.6387\\pandorabox.cupf",
-      "16.11.0.6387\\AppBox",
-      "16.11.0.6387\\skin_recommend.cupf",
-      "16.11.0.6387\\skin_btn_tips.cupf"
+      "16.11.0.6387\\AppBox"
     ]
   },
   "armPatterns": [
@@ -95,6 +88,17 @@
     "SogouImeRepair",
     "crashrpt",
     "sgfeedbackhelper",
-    "SogouImeBroker"
+    "SogouImeBroker",
+    "launcher_server",
+    "biz_helper",
+    "biz_notify",
+    "pdfsdk",
+    "game_center",
+    "IChat",
+    "SGKaomoji",
+    "screencapture",
+    "SogouPY",
+    "SogouExe",
+    "SogouSvc"
   ]
 }
