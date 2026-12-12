@@ -28,7 +28,7 @@
 | 颜文字 | `SGKaomoji.exe`、`SGKaomoji.cupf`、`kaomoji_sugg.bin` | 关 | 颜文字面板 |
 | 截图 | `screencapture.exe`、`screencapture.cupf` | 关 | 屏幕截图 |
 | 语音/OCR/工具箱 | `SGSmartAssistant.exe`、`SGSpeechManage.dll`、`SogouToolkits*` | 关 | 工具箱、语音、OCR；`SGMiniBrowserHelperHost.dll`/`tab_sdk.dll` 保留给原生设置页 |
-| 皮肤推荐资源 | `skin_recommend.cupf`、`skin_btn_tips.cupf` | 关 | 皮肤推荐气泡；`SGMyInput.exe` 原生设置程序保留 |
+| 皮肤推荐资源 | `skin_recommend.cupf`、`skin_btn_tips.cupf` | 保留 | 随原生设置页保留；勾选“删除原生 UI”时才删除 |
 | 云输入 | `SogouCloud.exe`、`networkbase.dll`、`SGCurlHelper.dll` | 关 | 云候选、云词库、CEF 页面 |
 | 账户同步 | `userNetSchedule.exe` | 关 | 账户同步调度；`SGMyInput.exe` 保留给设置页 |
 | 搜索候选 | `SearchCand.dll`、`SearchCand64.dll`、`SearchCand*_ARM.dll` | 关 | 候选中的联网搜索推荐 |

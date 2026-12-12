@@ -2,7 +2,7 @@
 
 > 非官方、开源、可选择的搜狗输入法纯净安装器。
 >
-> **默认精简**：账号、广告、推广、皮肤盒子、自动更新、搜索候选、遥测、后台服务/自启。
+> **默认精简**：账号、广告、推广、皮肤盒子入口、自动更新、搜索候选、遥测、后台服务/自启。
 >
 > **默认保留**：核心输入、词库、补全、联想、智能人名、设置与修复工具。
 
@@ -47,7 +47,7 @@ CleanerSouGouIME 不是一个“破解版”，也不分发任何搜狗二进制
 | 颜文字 | — | 关 | SGKaomoji |
 | 屏幕截图 | — | 关 | screencapture |
 | 语音 / OCR / 工具箱 | — | 关 | SGSmartAssistant、SGSpeechManage |
-| 皮肤推荐资源 | — | 关 | skin_recommend.cupf、skin_btn_tips.cupf（SGMyInput 设置程序保留） |
+| 皮肤推荐资源 | — | 保留 | skin_recommend.cupf、skin_btn_tips.cupf（随 SGMyInput 设置页保留；勾选“删除原生 UI”时才删） |
 | 云输入 / 云候选 | — | 关 | SogouCloud、networkbase |
 | 账户同步 | — | 关 | userNetSchedule |
 | 搜索候选 | — | 关 | SearchCand |
@@ -62,8 +62,8 @@ CleanerSouGouIME 不是一个“破解版”，也不分发任何搜狗二进制
 - 删除旧版计划任务 `SogouImeMgr`（如存在）；
 - 删除 9 条防火墙程序例外；
 - 删除 5 条 IE 低权限提升策略；
-- 删除桌面 `搜狗皮肤盒子` / `搜狗输入法修复器` 快捷方式；
-- 删除开始菜单里的推广链接、皮肤盒子、设置向导、修复器；
+- 删除桌面 `搜狗皮肤盒子` 快捷方式；保留 `搜狗输入法修复器`；
+- 删除开始菜单里的推广链接、皮肤盒子；保留设置向导、修复器、设置、输入法管理器；
 - 删除 `HKLM\Software\SogouExtension`、`SogouInput.ppup`、`SogouInput.store.user`、`SogouInput\ErrorReport` 等非必要键；
 - 写入纯净默认值：关闭广告调度、输入法弹窗、状态栏皮肤推荐、宠物自动运行、汪仔候选、潘多拉盒子、自动换肤、AI 图片、数据收集、登录提示、新闻推送等。
 

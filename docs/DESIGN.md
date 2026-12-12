@@ -56,11 +56,12 @@ lite 版不内嵌官方安装包，安装前有两种来源：
 
 | options key | 删除内容 |
 |---|---|
-| `KeepTools`（默认 1，安装器中必选） | 保留 `SGTool.exe`、`SGWizard.exe`、`SGMyInput.exe`、`SogouImeRepair.exe`、`Install64.exe`、`HWSignature.dll`、`ZipLib*.dll` |
+| `KeepTools`（默认 1，安装器中必选） | 保留 `SGTool.exe`、`SGWizard.exe`、`SogouImeRepair.exe`、`Install64.exe`、`HWSignature.dll`、`ZipLib*.dll` |
+| `KeepNativeSettings`（默认 1） | 保留 `SGMyInput.exe`、`skin_recommend.cupf`、`skin_btn_tips.cupf`、`SkinPreview`；设为 0 时删除原生设置/个人中心 UI |
 | `KeepKaomoji` | `SGKaomoji.exe`、`SGKaomoji.cupf`、`kaomoji_sugg.bin` |
 | `KeepScreenshot` | `screencapture.exe`、`screencapture.cupf` |
 | `KeepSmartAssistant` | `SGSmartAssistant.exe`、`SGSpeechManage.dll`、`SogouToolkits*`（`SGMiniBrowserHelperHost.dll`、`tab_sdk.dll` 保留给原生设置页） |
-| `KeepSkinBox` | `skin_recommend.cupf`、`skin_btn_tips.cupf`（`SGMyInput.exe` 保留给原生设置） |
+| `KeepSkinBox` | 已并入 `KeepNativeSettings`，保留空组用于旧配置兼容 |
 | `KeepCloud` | `SogouCloud.exe`、`networkbase.dll`、`SGCurlHelper.dll` |
 | `KeepAccount` | `userNetSchedule.exe` |
 | `KeepSearch` | `SearchCand.dll`、`SearchCand64.dll`、`SearchCand*_ARM.dll` |
