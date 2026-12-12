@@ -509,8 +509,8 @@ Set-RegDword 'HKCU:\Software\SogouInput.ppup' 'NewsDisabledEx' 1
 $myInput = Join-Path $InstallDir '16.11.0.6387\SGMyInput.exe'
 if (-not (Test-Path -LiteralPath $myInput)) {
     Write-Log 'WARN SGMyInput.exe is missing; native settings page will not open. Reinstall the official package or uninstall first.'
-    Repair-SettingsShortcut
 }
+Repair-SettingsShortcut
 
 # Marker
 if (-not $DryRun) {
