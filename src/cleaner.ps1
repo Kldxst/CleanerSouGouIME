@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
     CleanerSouGouIME post-install cleaner.
 
@@ -292,8 +292,11 @@ if ($modules) {
     Stop-SogouProcesses -Names @($modules.processNames)
 
     # Optional modules: delete any group that was not explicitly kept.
+    # KeepTools defaults to true so a standalone run never removes settings/
+    # wizard/repair by accident.
     foreach ($prop in $modules.optional.PSObject.Properties) {
-        if (-not (Get-Opt $prop.Name)) {
+        $defaultKeep = ($prop.Name -eq 'KeepTools')
+        if (-not (Get-Opt $prop.Name $defaultKeep)) {
             Write-Log "clean module group: $($prop.Name)"
             foreach ($rel in @($prop.Value)) { Remove-RelativePattern $rel }
         } else {
