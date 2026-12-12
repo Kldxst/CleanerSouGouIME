@@ -1,0 +1,59 @@
+﻿[
+  {
+    "key": "HandInput",
+    "name": "手写输入",
+    "uid": 1012,
+    "folder": "HandInput",
+    "note": "HandInput.dll / handinput.exe / 手写内核与语言模型"
+  },
+  {
+    "key": "PicFace",
+    "name": "图片表情",
+    "uid": 1010,
+    "folder": "PicFace",
+    "note": "PicFace.dll / SGPicFaceTool.exe / 表情词库"
+  },
+  {
+    "key": "SogouFlash",
+    "name": "Flash 皮肤引擎",
+    "uid": 1014,
+    "folder": "SogouFlash",
+    "note": "SogouFlash.exe / Flash 皮肤接口；Flash 已 EOL"
+  },
+  {
+    "key": "IChat",
+    "name": "智能工具 / 汪仔 / 文件搜索",
+    "uid": 1036,
+    "folder": "IChat",
+    "note": "SOGOUSmartAssistant.exe / launcher_server.exe / 腾讯电脑管家文件搜索库"
+  },
+  {
+    "key": "BizCenter",
+    "name": "PDF / 商业中心",
+    "uid": 1038,
+    "folder": "biz_center",
+    "extraFolders": ["biz_pdf"],
+    "note": "PDF 阅读/转换、资源管理器右键菜单、5 个 MSIX"
+  },
+  {
+    "key": "GameCenter",
+    "name": "游戏中心",
+    "uid": 1040,
+    "folder": "game_center",
+    "note": "SogouPlayLauncher.exe / 游戏入口"
+  },
+  {
+    "key": "Pet",
+    "name": "桌面宠物",
+    "uid": 1043,
+    "folder": "isgpet",
+    "note": "isgpet.exe / d3d_ex.zip"
+  },
+  {
+    "key": "Beautify",
+    "name": "系统美化",
+    "uid": 1049,
+    "folder": "systembeautify",
+    "note": "SystemBeautify.exe"
+  }
+]

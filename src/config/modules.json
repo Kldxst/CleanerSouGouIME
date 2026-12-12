@@ -1,0 +1,100 @@
+{
+  "optional": {
+    "KeepTools": [
+      "16.11.0.6387\\SGTool.exe",
+      "16.11.0.6387\\SGWizard.exe",
+      "16.11.0.6387\\SogouImeRepair.exe",
+      "16.11.0.6387\\Install64.exe",
+      "16.11.0.6387\\HWSignature.dll",
+      "16.11.0.6387\\ZipLib.dll",
+      "16.11.0.6387\\ZipLib64.dll"
+    ],
+    "KeepKaomoji": [
+      "16.11.0.6387\\SGKaomoji.exe",
+      "16.11.0.6387\\SGKaomoji.cupf",
+      "16.11.0.6387\\kaomoji_sugg.bin"
+    ],
+    "KeepScreenshot": [
+      "16.11.0.6387\\screencapture.exe",
+      "16.11.0.6387\\screencapture.cupf"
+    ],
+    "KeepSmartAssistant": [
+      "16.11.0.6387\\SGSmartAssistant.exe",
+      "16.11.0.6387\\SGSpeechManage.dll",
+      "16.11.0.6387\\SGMiniBrowserHelperHost.dll",
+      "16.11.0.6387\\tab_sdk.dll",
+      "16.11.0.6387\\SogouToolkits.exe",
+      "16.11.0.6387\\SogouToolkitsCore.dll"
+    ],
+    "KeepSkinBox": [
+      "16.11.0.6387\\SGMyInput.exe",
+      "16.11.0.6387\\skin_recommend.cupf",
+      "16.11.0.6387\\skin_btn_tips.cupf",
+      "16.11.0.6387\\SkinPreview"
+    ],
+    "KeepCloud": [
+      "16.11.0.6387\\SogouCloud.exe",
+      "16.11.0.6387\\networkbase.dll",
+      "16.11.0.6387\\SGCurlHelper.dll"
+    ],
+    "KeepAccount": [
+      "16.11.0.6387\\userNetSchedule.exe",
+      "16.11.0.6387\\SGMyInput.exe"
+    ],
+    "KeepSearch": [
+      "16.11.0.6387\\SearchCand.dll",
+      "16.11.0.6387\\SearchCand64.dll",
+      "16.11.0.6387\\SearchCand_ARM.dll",
+      "16.11.0.6387\\SearchCand64_ARM.dll"
+    ],
+    "KeepUpdate": [
+      "16.11.0.6387\\PinyinUp.exe",
+      "16.11.0.6387\\SGDownload.exe",
+      "16.11.0.6387\\shiply.dll",
+      "16.11.0.6387\\sogou_torrent.dll"
+    ],
+    "KeepTelemetry": [
+      "16.11.0.6387\\beacon_sdk.dll",
+      "16.11.0.6387\\beacon_sdk64.dll",
+      "16.11.0.6387\\qimei.dll",
+      "16.11.0.6387\\qimei64.dll",
+      "16.11.0.6387\\Sogoulog.dll",
+      "16.11.0.6387\\Sogoulog64.dll",
+      "16.11.0.6387\\crashrpt.exe",
+      "16.11.0.6387\\sgfeedbackhelper.exe",
+      "16.11.0.6387\\bugly"
+    ],
+    "KeepPromo": [
+      "16.11.0.6387\\SGBizLauncher.exe",
+      "16.11.0.6387\\SGWebRender.exe",
+      "16.11.0.6387\\pandorabox.cupf",
+      "16.11.0.6387\\AppBox",
+      "16.11.0.6387\\skin_recommend.cupf",
+      "16.11.0.6387\\skin_btn_tips.cupf"
+    ]
+  },
+  "armPatterns": [
+    "16.11.0.6387\\*_ARM.dll",
+    "16.11.0.6387\\*_ARM.exe",
+    "16.11.0.6387\\SearchCand*_ARM.dll"
+  ],
+  "processNames": [
+    "SogouCloud",
+    "SGTool",
+    "SGMyInput",
+    "SGSmartAssistant",
+    "SGBizLauncher",
+    "SGWebRender",
+    "SGDownload",
+    "PinyinUp",
+    "userNetSchedule",
+    "SogouComMgr",
+    "isgpet",
+    "SystemBeautify",
+    "SOGOUSmartAssistant",
+    "SogouImeRepair",
+    "crashrpt",
+    "sgfeedbackhelper",
+    "SogouImeBroker"
+  ]
+}

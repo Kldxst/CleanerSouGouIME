@@ -1,0 +1,213 @@
+# CleanerSouGouIME
+
+> 非官方、开源、可选择的搜狗输入法纯净安装器。
+>
+> **默认精简**：账号、广告、推广、皮肤盒子、自动更新、搜索候选、遥测、后台服务/自启。
+>
+> **默认保留**：核心输入、词库、补全、联想、智能人名、设置与修复工具。
+
+CleanerSouGouIME 不是一个“破解版”，也不分发任何搜狗二进制文件。它调用官方搜狗输入法安装包完成 IME 注册，然后按用户勾选删除可选模块、清理推广/后台集成，并写入保守的纯净默认值。
+
+---
+
+## 1. 为什么需要它
+
+官方搜狗输入法 16.11 安装包（`sogou_pinyin_guanwang16.11.exe`）的安装界面**没有组件选择页**：
+
+- 安装脚本只有一个 `Section`；
+- 9 个 `.scpf` 组件包全部交给 `SogouComMgr.exe -installdoall` 安装；
+- 工具箱、云代理、更新器、遥测、商业推广、应用盒子等模块默认全部落盘；
+- 安装器还会写入服务、开机自启、9 条防火墙例外、5 条 IE 提升策略、桌面/开始菜单推广快捷方式。
+
+所以“纯净版”不能靠取消勾选完成，必须改包或在安装后清理。本项目选择后者：**保留官方安装引擎的兼容性，安装后按选择精确删除**，风险最低、可维护性最好。
+
+## 2. 功能
+
+### 2.0 自动下载 / 本地选择
+
+- **自动下载**：lite 版默认从搜狗官方 CDN 下载 16.11 安装包；签名 URL 过期时会自动抓取 `https://shurufa.sogou.com/windows` 上的最新 `sogou_pinyin_guanwang*.exe` 链接；
+- **本地选择**：也可以选择已下载的安装包；校验文件存在、体积 > 50 MB、PE `MZ` 头，并读取版本信息（不严格限制版本，非 16.11 会提示但仍可继续）；
+- 下载/校验失败会明确提示，不会静默调用损坏文件。
+
+### 2.1 可选组件
+
+安装界面提供以下勾选项（默认全部不勾选）：
+
+| 组件 | uid | 默认 | 说明 |
+|---|---:|---|---|
+| 手写输入 | 1012 | 关 | HandInput 手写内核 |
+| 图片表情 | 1010 | 关 | PicFace 表情包 |
+| Flash 皮肤引擎 | 1014 | 关 | 旧 Flash 皮肤，已 EOL |
+| 智能工具 / 汪仔 / 文件搜索 | 1036 | 关 | IChat、腾讯电脑管家文件搜索库 |
+| PDF / 商业中心 | 1038/1039 | 关 | PDF 阅读/转换、右键菜单、5 个 MSIX |
+| 游戏中心 | 1040 | 关 | 游戏入口 |
+| 桌面宠物 | 1043 | 关 | isgpet |
+| 系统美化 | 1049 | 关 | SystemBeautify |
+| 颜文字 | — | 关 | SGKaomoji |
+| 屏幕截图 | — | 关 | screencapture |
+| 语音 / OCR / 工具箱 | — | 关 | SGSmartAssistant、SGSpeechManage |
+| 皮肤盒子 / 个人中心 | — | 关 | SGMyInput、皮肤推荐 |
+| 云输入 / 云候选 | — | 关 | SogouCloud、networkbase |
+| 账户同步 | — | 关 | userNetSchedule |
+| 搜索候选 | — | 关 | SearchCand |
+| 自动更新 / P2P | — | 关 | PinyinUp、SGDownload、shiply、torrent |
+| 遥测 / 崩溃反馈 | — | 关 | beacon、qimei、Sogoulog、crashrpt、bugly |
+| 广告 / 推广 / 皮肤推荐 | — | 关 | SGBizLauncher、SGWebRender、AppBox |
+
+### 2.2 性能净化（默认开启）
+
+- 停止并删除 `SogouSvc` 服务（`Sogou Pinyin Service`）；
+- **保留**开机自启 `SogouPyPreloader`（默认开启，可在“纯净设置”里关闭）；
+- 删除旧版计划任务 `SogouImeMgr`（如存在）；
+- 删除 9 条防火墙程序例外；
+- 删除 5 条 IE 低权限提升策略；
+- 删除桌面 `搜狗皮肤盒子` / `搜狗输入法修复器` 快捷方式；
+- 删除开始菜单里的推广链接、皮肤盒子、设置向导、修复器；
+- 删除 `HKLM\Software\SogouExtension`、`SogouInput.ppup`、`SogouInput.store.user`、`SogouInput\ErrorReport` 等非必要键；
+- 写入纯净默认值：关闭广告调度、输入法弹窗、状态栏皮肤推荐、宠物自动运行、汪仔候选、潘多拉盒子、自动换肤、AI 图片、数据收集、登录提示、新闻推送等。
+
+这些操作会减少后台常驻进程、CEF 云代理、更新器、遥测模块和注册表轮询，从而降低空闲内存与启动负担。**不修改 Sogou 的核心 IME/TSF 二进制**，避免破坏输入稳定性。
+
+### 2.3 默认保留
+
+- `SogouPY.ime` / `SogouPY64.ime`、`SogouTSF.ime` / `SogouTSF64.dll`、`SogouImeBroker.exe`
+- `Resource.dll`、`ImeFunc.dll`、`UIPlugin.dll`
+- `sgim_*.bin` 系统词库、语言模型、补全/联想数据
+- `SGTool.exe` 设置/托盘
+- `SGWizard.exe` 默认输入法设置向导
+- `SogouImeRepair.exe` 修复器
+- `Install64.exe`、`HWSignature.dll`、`ZipLib*.dll`（IME 注册/校验/组件安装所需）
+- 开始菜单“设置”“设置向导”“输入法管理器”“修复器”快捷方式
+- 默认皮肤与基础配置
+
+## 3. 工作原理
+
+```
+┌─────────────────────────────┐
+│ CleanerSouGouIME.exe        │
+│  · 组件选择 UI              │
+│  · 安装路径                 │
+│  · 写入 options.ini         │
+└──────────────┬──────────────┘
+               │ 1. 静默调用
+               ▼
+┌─────────────────────────────┐
+│ 官方 sogou_setup.exe /S /D= │
+│  · IME/TSF 注册             │
+│  · 服务/快捷方式/组件安装   │
+└──────────────┬──────────────┘
+               │ 2. 安装完成
+               ▼
+┌─────────────────────────────┐
+│ cleaner.ps1                 │
+│  · 删除未选模块/组件        │
+│  · 清理服务/自启/防火墙     │
+│  · 写入纯净默认值           │
+│  · 写日志                   │
+└─────────────────────────────┘
+```
+
+1. 安装器从内嵌 payload（full）或用户选择的官方安装包（lite）启动官方安装引擎；
+2. 官方引擎按原逻辑安装全部内容，保证 IME/TSF 注册、服务、卸载项完整；
+3. `cleaner.ps1` 在官方安装结束后运行，按 `options.ini` 删除未选模块、清理系统集成、写入默认值；
+4. 全程记录到 `%INSTALLDIR%\CleanerSouGouIME.log`，并在安装目录写入 `CleanerSouGouIME.json` 标记。
+
+## 4. 快速开始
+
+### 4.1 使用 Release（推荐）
+
+1. 到本仓库 **Releases** 下载 `CleanerSouGouIME-lite.exe`；
+2. 右键 `CleanerSouGouIME-lite.exe` → **以管理员身份运行**；
+3. 在“选择官方安装包”页：
+   - 默认勾选 **自动下载官方安装包**（从官方 CDN 下载，失败会自动尝试官网页面解析）；
+   - 也可以取消勾选，**选择本地安装包**；工具会校验文件大小、MZ 头和版本信息，但**不严格限制版本**（非 16.11 会提示，仍可继续）；
+4. 在“可选组件”页按需勾选，默认预设已经精简账号/广告/推广/皮肤/更新/搜索候选；
+5. 安装完成后建议重启一次；
+6. 开始菜单 → 搜狗输入法 → **纯净设置**：可随时开关“开机自启”“搜索候选”“云输入”“广告/推广”“新闻推送”“遥测”，也可打开输入法设置 / 默认输入法设置向导。
+
+### 4.2 构建 full 单文件版
+
+```powershell
+# 需要 NSIS 3.x
+.\build.ps1 -Full -OriginalInstaller ..\sogou_pinyin_guanwang16.11.exe
+# 输出 dist\CleanerSouGouIME-full.exe（约 225 MB，仅限个人自用，不要分发）
+```
+
+### 4.3 构建 lite 版
+
+```powershell
+.\build.ps1
+# 输出 dist\CleanerSouGouIME-lite.exe（约 150 KB）
+```
+
+## 5. 构建要求
+
+| 项目 | 要求 |
+|---|---|
+| 系统 | Windows 10 / 11（x64 或 ARM64） |
+| 编译器 | [NSIS 3.13+](https://nsis.sourceforge.io/)（`makensis.exe`） |
+| 运行 | Windows PowerShell 5.1（系统自带） |
+| 官方安装包 | 仅 full 构建需要；推荐 16.11.0.6387，其他 16.x 可尝试 |
+| 管理员 | 安装时需要（IME/TSF 注册、服务、HKLM） |
+
+构建脚本会自动在 `Program Files (x86)\NSIS`、`Program Files\NSIS` 查找 `makensis.exe`，也可以用 `-NsisPath` 指定。
+
+## 6. 项目结构
+
+```
+CleanerSouGouIME/
+├─ build.ps1                 # 构建脚本（lite / full / test）
+├─ src/
+│  ├─ installer.nsi          # NSIS 安装器 UI 与流程
+│  ├─ settings.nsi          # “纯净设置”小工具（开机自启等）
+│  ├─ cleaner.ps1            # 安装后清理与默认值
+│  ├─ download.ps1           # 官方安装包自动下载与校验
+│  ├─ assets/app.ico         # 图标
+│  └─ config/
+│     ├─ components.json     # 9 个 scpf 组件映射
+│     └─ modules.json        # 可选文件/进程/ARM 规则
+├─ docs/
+│  ├─ DESIGN.md              # 设计说明与选择映射
+│  └─ MODULES.md            # 模块/文件对照表
+├─ tests/
+│  └─ Test-Cleaner.ps1       # 模拟安装目录测试
+└─ .github/workflows/build.yml
+```
+
+## 7. 安全与合规
+
+- 本项目**不包含、不分发**搜狗输入法安装包、DLL、词库、皮肤或任何搜狗二进制；full 构建需要用户自行提供官方安装包，产物仅限个人自用。
+- 本项目**不修改**搜狗核心 IME/TSF 二进制，只删除可选文件、清理集成点、写入配置值。
+- 修改安装包会破坏官方数字签名；自行构建的 EXE 没有搜狗签名，Windows SmartScreen 可能提示“未知发布者”。
+- 搜狗输入法、搜狗、Sogou 是北京搜狗科技发展有限公司/腾讯的商标；本项目与搜狗/腾讯无关联。
+- 请遵守《搜狗输入法用户协议》和当地法律；不要对外分发修改版安装包。
+
+## 8. FAQ
+
+**Q：为什么 full 版还是 225 MB？**
+A：因为内嵌了官方安装包。官方安装包本身约 215 MB，压缩后变化不大。lite 版只有约 100 KB，运行时选择官方安装包。
+
+**Q：自动下载失败怎么办？**
+A：到搜狗输入法官网手动下载安装包，重新运行 CleanerSouGouIME，在“选择官方安装包”页取消“自动下载”，选择本地文件即可。工具会校验 MZ 头和大小；版本不必严格是 16.11。
+
+**Q：开机自启怎么关？**
+A：开始菜单 → 搜狗输入法 → **纯净设置**，取消“开机自启”即可；重新勾选即可恢复。安装时默认保留，不作为安装组件。
+
+**Q：删除了 `SGMyInput.exe`，设置在哪里打开？**
+A：安装器会把开始菜单“设置”快捷方式重指到 `SogouExe.exe "SGTool.exe" --appid=config`。如果个别版本不生效，可直接运行 `16.11.0.6387\SGTool.exe --appid=config`，或从“纯净设置”里点“打开输入法设置”。
+
+**Q：还能正常卸载吗？**
+A：可以。官方安装器写入的 `Uninstall.exe` 和卸载注册表项会保留；控制面板/开始菜单卸载仍然有效。
+
+**Q：以后还能升级吗？**
+A：默认移除自动更新。要升级请先卸载，再用新版官方安装包重新运行 CleanerSouGouIME。
+
+**Q：为什么安装时要求管理员？**
+A：IME/TSF 需要注册到 `System32/SysWOW64`，服务与 `HKLM` 也需要管理员权限。这是官方安装器本身的要求。
+
+**Q：支持 ARM64 吗？**
+A：默认移除 ARM 冗余文件（`NoARM`）。如果你在 ARM64 Windows 上使用，请在“性能净化”里取消“移除 ARM 冗余文件”。
+
+## 9. License
+
+本仓库的脚本、NSIS 代码、文档以 **MIT License** 发布。搜狗输入法及其相关文件、商标、安装包版权归其权利人所有，不在本仓库许可范围内。

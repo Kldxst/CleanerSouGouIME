@@ -1,0 +1,448 @@
+﻿; CleanerSouGouIME installer
+; A non-official wrapper around the official Sogou Pinyin installer.
+; It never ships Sogou binaries itself: the full build embeds a user-supplied
+; official installer locally; the lite build asks the user to select it.
+
+Unicode true
+SetCompressor /SOLID zlib
+
+!include "MUI2.nsh"
+!include "nsDialogs.nsh"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!include "WinVer.nsh"
+
+!define APP_NAME "CleanerSouGouIME"
+!define APP_VERSION "1.0.0"
+!define APP_PUBLISHER "CleanerSouGouIME contributors"
+!define APP_URL "https://github.com/Kldxst/CleanerSouGouIME"
+
+Name "搜狗输入法 纯净安装器"
+BrandingText "${APP_NAME} ${APP_VERSION} · 非官方精简工具"
+OutFile "${OUTPUT_FILE}"
+InstallDir "$PROGRAMFILES32\SogouInput"
+InstallDirRegKey HKLM "Software\SogouInput" ""
+!ifdef TEST_MODE
+  RequestExecutionLevel user
+!else
+  RequestExecutionLevel admin
+!endif
+ShowInstDetails show
+ShowUninstDetails show
+XPStyle on
+
+VIProductVersion "1.0.0.0"
+VIAddVersionKey /LANG=2052 "ProductName" "CleanerSouGouIME"
+VIAddVersionKey /LANG=2052 "FileDescription" "搜狗输入法纯净安装器"
+VIAddVersionKey /LANG=2052 "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "MIT License (wrapper only)"
+VIAddVersionKey /LANG=2052 "FileVersion" "${APP_VERSION}"
+VIAddVersionKey /LANG=2052 "ProductVersion" "${APP_VERSION}"
+
+!define MUI_ICON "assets\app.ico"
+!define MUI_ABORTWARNING
+!define MUI_WELCOMEPAGE_TITLE "欢迎使用搜狗输入法纯净安装器"
+!define MUI_WELCOMEPAGE_TEXT "本工具会调用官方搜狗输入法安装包，并按你的选择移除账号、广告、推广、皮肤盒子、自动更新、搜索候选、遥测等非必要模块。$\r$\n$\r$\n核心输入、词库、补全、联想、设置与修复功能默认保留。$\r$\n$\r$\n本工具为非官方项目，不包含也不分发搜狗安装包。"
+!define MUI_COMPONENTSPAGE_SMALLDESC
+!define MUI_FINISHPAGE_TITLE "安装完成"
+!define MUI_FINISHPAGE_TEXT "搜狗输入法已按你的选择完成安装。$\r$\n$\r$\n建议重启一次以使输入法注册完全生效。"
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_DIRECTORY
+!ifndef EMBED_ORIGINAL
+  Page custom SelectOriginalPage SelectOriginalPageLeave
+!endif
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+Var OriginalInstaller
+!ifndef EMBED_ORIGINAL
+Var OriginalDialog
+Var OriginalPathEdit
+Var OriginalBrowseButton
+Var OriginalStatus
+Var AutoDownload
+Var AutoDownloadCheck
+Var DownloadUrl
+Var DownloadUrlEdit
+Var DownloadResult
+!endif
+
+; ---------------------------------------------------------------------------
+; Pages
+; ---------------------------------------------------------------------------
+Function .onInit
+  InitPluginsDir
+  StrCpy $OriginalInstaller ""
+
+  ; Prefer an official installer placed next to this EXE (lite build).
+  ${If} ${FileExists} "$EXEDIR\sogou_pinyin_guanwang16.11.exe"
+    StrCpy $OriginalInstaller "$EXEDIR\sogou_pinyin_guanwang16.11.exe"
+  ${EndIf}
+  !ifdef TEST_MODE
+    StrCpy $OriginalInstaller "${TEST_SETUP}"
+  !endif
+  !ifndef EMBED_ORIGINAL
+    StrCpy $AutoDownload 0
+    StrCpy $DownloadUrl "https://ime-sec.gtimg.com/202612121718/905026619088b769767b9b5a2215b946/pc/sogou_pinyin_guanwang16.11.exe"
+    ${If} $OriginalInstaller == ""
+      StrCpy $AutoDownload 1
+    ${EndIf}
+  !endif
+
+  ; Existing installation warning.
+  ReadRegStr $0 HKLM "Software\SogouInput" ""
+  ${If} $0 != ""
+    MessageBox MB_YESNO|MB_ICONQUESTION "检测到已安装搜狗输入法：$\r$\n$0$\r$\n$\r$\n继续将覆盖安装并按本次选择精简。是否继续？" IDYES continue_install
+    Abort
+  ${EndIf}
+  continue_install:
+FunctionEnd
+
+!ifndef EMBED_ORIGINAL
+Function SelectOriginalPage
+  !insertmacro MUI_HEADER_TEXT "选择官方安装包" "请选择官方下载的 sogou_pinyin_guanwang16.11.exe（约 215 MB）"
+
+  nsDialogs::Create 1018
+  Pop $OriginalDialog
+  ${If} $OriginalDialog == error
+    Abort
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 0 100% 32u "本工具不附带搜狗安装包。请先到搜狗输入法官网下载 16.11 安装包，然后在此选择。$\r$\n文件仅用于本机安装，不会被上传。"
+  Pop $0
+
+  ${NSD_CreateText} 0 40u 82% 13u "$OriginalInstaller"
+  Pop $OriginalPathEdit
+
+  ${NSD_CreateButton} 84% 40u 16% 13u "浏览..."
+  Pop $OriginalBrowseButton
+  ${NSD_OnClick} $OriginalBrowseButton OnBrowseOriginal
+
+  ${NSD_CreateLabel} 0 62u 100% 24u ""
+  Pop $OriginalStatus
+
+  ${NSD_CreateCheckbox} 0 92u 100% 12u "自动下载官方安装包（推荐，约 215 MB）"
+  Pop $AutoDownloadCheck
+  ${If} $AutoDownload == 1
+    ${NSD_SetState} $AutoDownloadCheck ${BST_CHECKED}
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 110u 12% 12u "下载地址："
+  Pop $0
+  ${NSD_CreateText} 12% 109u 88% 13u "$DownloadUrl"
+  Pop $DownloadUrlEdit
+
+  ${NSD_CreateLabel} 0 128u 100% 18u "如果自动下载失败，可手动下载官方安装包，取消勾选后选择本地文件；版本不必严格是 16.11。"
+  Pop $0
+
+  Call UpdateOriginalStatus
+  nsDialogs::Show
+FunctionEnd
+
+Function OnBrowseOriginal
+  nsDialogs::SelectFileDialog open "选择官方搜狗输入法安装包" "搜狗输入法安装包 (*.exe)|*.exe||"
+  Pop $0
+  ${If} $0 != ""
+    ${NSD_SetText} $OriginalPathEdit "$0"
+    StrCpy $OriginalInstaller "$0"
+    ${NSD_SetState} $AutoDownloadCheck ${BST_UNCHECKED}
+    Call UpdateOriginalStatus
+  ${EndIf}
+FunctionEnd
+
+Function UpdateOriginalStatus
+  ${If} $OriginalInstaller == ""
+    ${NSD_SetText} $OriginalStatus "尚未选择安装包；可以直接使用上方“自动下载”，或选择本地文件。"
+  ${Else}
+    ${If} ${FileExists} "$OriginalInstaller"
+      ${GetSize} "$OriginalInstaller" "/S=0K" $0 $1 $2
+      ${GetFileVersion} "$OriginalInstaller" $3
+      ${If} $0 > 50000
+        ${If} $3 == ""
+          ${NSD_SetText} $OriginalStatus "已选择（未读取到版本）：$OriginalInstaller（$0 KB）"
+        ${Else}
+          ${NSD_SetText} $OriginalStatus "已选择：$OriginalInstaller（版本 $3，$0 KB）"
+        ${EndIf}
+      ${Else}
+        ${NSD_SetText} $OriginalStatus "文件偏小（$0 KB），可能不是完整安装包。"
+      ${EndIf}
+    ${Else}
+      ${NSD_SetText} $OriginalStatus "文件不存在：$OriginalInstaller"
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function SelectOriginalPageLeave
+  ${NSD_GetState} $AutoDownloadCheck $0
+  ${If} $0 == ${BST_CHECKED}
+    ${NSD_GetText} $DownloadUrlEdit $DownloadUrl
+    ${If} $DownloadUrl == ""
+      MessageBox MB_ICONSTOP "下载地址为空。请填写官方安装包地址，或取消勾选后选择本地文件。"
+      Abort
+    ${EndIf}
+    StrCpy $AutoDownload 1
+    Return
+  ${EndIf}
+
+  StrCpy $AutoDownload 0
+  ${NSD_GetText} $OriginalPathEdit $OriginalInstaller
+  ${If} $OriginalInstaller == ""
+    MessageBox MB_ICONSTOP "请选择本地安装包，或勾选“自动下载官方安装包”。"
+    Abort
+  ${EndIf}
+  ${IfNot} ${FileExists} "$OriginalInstaller"
+    MessageBox MB_ICONSTOP "安装包不存在：$\r$\n$OriginalInstaller"
+    Abort
+  ${EndIf}
+  ${GetSize} "$OriginalInstaller" "/S=0K" $0 $1 $2
+  ${If} $0 < 50000
+    MessageBox MB_ICONSTOP "所选文件只有 $0 KB，不是完整的搜狗安装包。"
+    Abort
+  ${EndIf}
+
+  ; 基础 PE 校验：安装包必须是 Windows 可执行文件。
+  FileOpen $4 "$OriginalInstaller" r
+  FileRead $4 $5 2
+  FileClose $4
+  StrCmp $5 "MZ" +3
+    MessageBox MB_ICONSTOP "所选文件不是有效的 Windows 安装包（缺少 MZ 头）。"
+    Abort
+
+  ; 版本不严格限制；只提示，方便用户选择其他 16.x 安装包。
+  ${GetFileVersion} "$OriginalInstaller" $3
+  StrCmp $3 "" +2
+    DetailPrint "本地安装包版本：$3"
+FunctionEnd
+!endif
+
+; ---------------------------------------------------------------------------
+; Sections: core / practical
+; ---------------------------------------------------------------------------
+Section "核心输入法（必选）" SecCore
+  SectionIn RO
+  WriteINIStr "$PLUGINSDIR\options.ini" "options" "Core" "1"
+SectionEnd
+
+Section "词库 / 补全 / 联想（推荐，必选）" SecSmart
+  SectionIn RO
+  WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepSmart" "1"
+SectionEnd
+
+Section "设置 / 修复 / 默认输入法引导（必选）" SecTools
+  SectionIn RO
+  WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepTools" "1"
+SectionEnd
+
+; ---------------------------------------------------------------------------
+; Sections: optional components (default OFF)
+; ---------------------------------------------------------------------------
+SectionGroup "可选组件（默认不安装）" SecGroupComponents
+
+  Section /o "手写输入" SecHandInput
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepHandInput" "1"
+  SectionEnd
+
+  Section /o "图片表情" SecPicFace
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepPicFace" "1"
+  SectionEnd
+
+  Section /o "Flash 皮肤引擎（旧版，不建议）" SecSogouFlash
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepSogouFlash" "1"
+  SectionEnd
+
+  Section /o "智能工具 / 汪仔 / 文件搜索（IChat）" SecIChat
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepIChat" "1"
+  SectionEnd
+
+  Section /o "PDF / 商业中心" SecBizCenter
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepBizCenter" "1"
+  SectionEnd
+
+  Section /o "游戏中心" SecGameCenter
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepGameCenter" "1"
+  SectionEnd
+
+  Section /o "桌面宠物" SecPet
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepPet" "1"
+  SectionEnd
+
+  Section /o "系统美化" SecBeautify
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepBeautify" "1"
+  SectionEnd
+
+SectionGroupEnd
+
+; ---------------------------------------------------------------------------
+; Sections: optional features (default OFF)
+; ---------------------------------------------------------------------------
+SectionGroup "可选功能（默认不安装）" SecGroupFeatures
+
+  Section /o "颜文字" SecKaomoji
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepKaomoji" "1"
+  SectionEnd
+
+  Section /o "屏幕截图" SecScreenshot
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepScreenshot" "1"
+  SectionEnd
+
+  Section /o "语音 / OCR / 工具箱" SecSmartAssistant
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepSmartAssistant" "1"
+  SectionEnd
+
+  Section /o "皮肤盒子 / 个人中心" SecSkinBox
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepSkinBox" "1"
+  SectionEnd
+
+SectionGroupEnd
+
+; ---------------------------------------------------------------------------
+; Sections: network / updates / telemetry (default OFF = removed)
+; ---------------------------------------------------------------------------
+SectionGroup "网络、更新与推广（默认全部移除）" SecGroupNetwork
+
+  Section /o "云输入 / 云候选" SecCloud
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepCloud" "1"
+  SectionEnd
+
+  Section /o "账户同步 / 个人中心" SecAccount
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepAccount" "1"
+  SectionEnd
+
+  Section /o "搜索候选" SecSearch
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepSearch" "1"
+  SectionEnd
+
+  Section /o "自动更新 / P2P 加速" SecUpdate
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepUpdate" "1"
+  SectionEnd
+
+  Section /o "遥测 / 崩溃反馈" SecTelemetry
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepTelemetry" "1"
+  SectionEnd
+
+  Section /o "广告 / 推广 / 皮肤推荐" SecPromo
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "KeepPromo" "1"
+  SectionEnd
+
+SectionGroupEnd
+
+; ---------------------------------------------------------------------------
+; Sections: performance cleanup (default ON)
+; ---------------------------------------------------------------------------
+SectionGroup "性能净化（默认开启）" SecGroupClean
+
+  Section "移除后台服务 / 防火墙例外 / IE 策略 / 推广快捷方式" SecCleanSystem
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "CleanSystem" "1"
+  SectionEnd
+
+  Section "移除 ARM 冗余文件" SecNoARM
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "NoARM" "1"
+  SectionEnd
+
+SectionGroupEnd
+
+; ---------------------------------------------------------------------------
+; Hidden install section
+; ---------------------------------------------------------------------------
+Section "-Install" SecInstall
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+
+  ; Payload: cleaner + config + settings tool
+  File /oname=cleaner.ps1 "cleaner.ps1"
+  File /oname=download.ps1 "download.ps1"
+  File /oname=modules.json "config\modules.json"
+  File /oname=components.json "config\components.json"
+  File /oname=CleanerSouGouIMESettings.exe "..\dist\CleanerSouGouIMESettings.exe"
+
+  ; Official installer: embedded in full build, user-selected in lite build.
+  !ifdef TEST_MODE
+    File /oname=sogou_setup.exe "${TEST_SETUP}"
+    StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_setup.exe"
+    WriteINIStr "$PLUGINSDIR\options.ini" "options" "CleanSystem" "0"
+  !else
+    !ifdef EMBED_ORIGINAL
+      File /oname=sogou_setup.exe "${ORIGINAL_INSTALLER}"
+      StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_setup.exe"
+    !endif
+  !endif
+
+  !ifndef EMBED_ORIGINAL
+    ${If} $AutoDownload == 1
+      ${If} $OriginalInstaller == ""
+        DetailPrint "正在自动下载官方安装包..."
+        DetailPrint "下载地址：$DownloadUrl"
+        nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\download.ps1" -Url "$DownloadUrl" -OutFile "$PLUGINSDIR\sogou_setup.exe"'
+        Pop $DownloadResult
+        ${If} $DownloadResult != 0
+          MessageBox MB_ICONSTOP|MB_OK "自动下载失败。$\r$\n$\r$\n请手动下载官方搜狗输入法安装包，重新运行本工具，在“选择官方安装包”页取消自动下载并选择本地文件。"
+          Abort
+        ${EndIf}
+        StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_setup.exe"
+      ${EndIf}
+    ${EndIf}
+  !endif
+
+  DetailPrint "正在调用官方安装引擎（静默安装）..."
+  DetailPrint "目标目录：$INSTDIR"
+  ExecWait '"$OriginalInstaller" /S /D=$INSTDIR' $0
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP|MB_OK "官方安装引擎返回错误代码：$0$\r$\n$\r$\n请确认安装包完整、当前用户有管理员权限，并重试。"
+    Abort
+  ${EndIf}
+
+  Sleep 2500
+
+  DetailPrint "正在按选择精简组件与推广模块..."
+  nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\cleaner.ps1" -InstallDir "$INSTDIR" -OptionsFile "$PLUGINSDIR\options.ini" -ModulesFile "$PLUGINSDIR\modules.json" -ComponentsFile "$PLUGINSDIR\components.json"'
+  Pop $1
+  ${If} $1 != 0
+    MessageBox MB_ICONEXCLAMATION|MB_OK "精简步骤返回代码 $1。$\r$\n安装已完成，但部分清理可能未生效。$\r$\n请查看：$INSTDIR\CleanerSouGouIME.log"
+  ${EndIf}
+
+  ; Settings tool + shortcuts
+  CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIMESettings.exe" "$INSTDIR\CleanerSouGouIMESettings.exe"
+  SetShellVarContext current
+  CreateDirectory "$SMPROGRAMS\搜狗输入法"
+  CreateShortCut "$SMPROGRAMS\搜狗输入法\纯净设置.lnk" "$INSTDIR\CleanerSouGouIMESettings.exe" "" "$INSTDIR\CleanerSouGouIMESettings.exe" 0
+
+  ; Marker + copy of selected options
+  CopyFiles /SILENT "$PLUGINSDIR\options.ini" "$INSTDIR\CleanerSouGouIME-options.ini"
+  WriteINIStr "$INSTDIR\CleanerSouGouIME.ini" "info" "Version" "${APP_VERSION}"
+  WriteINIStr "$INSTDIR\CleanerSouGouIME.ini" "info" "Options" "CleanerSouGouIME-options.ini"
+
+  DetailPrint "完成。"
+SectionEnd
+
+; ---------------------------------------------------------------------------
+; Descriptions
+; ---------------------------------------------------------------------------
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "IME/TSF 核心、资源、皮肤渲染、词库、补全与基础配置。必选。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecSmart} "系统词库、语言模型、补全、联想、智能人名、英文/网址补全等实用功能。必选。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecTools} "SGTool 设置/托盘、SGWizard 默认输入法设置向导、输入法修复器、IME 安装/注册工具、签名与压缩库。必选，保证设置与默认输入法引导可用。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecHandInput} "鼠标/触控手写输入组件（HandInput）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecPicFace} "QQ/微信候选中的图片表情与表情包（PicFace）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecSogouFlash} "旧版 Flash 皮肤引擎（SogouFlash）。Flash 已停止支持，不建议安装。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecIChat} "IChat/汪仔/文件搜索组件，包含腾讯电脑管家文件搜索库。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBizCenter} "PDF 阅读/转换、资源管理器右键菜单、通知与 5 个 MSIX 扩展（biz_center/biz_pdf）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecGameCenter} "游戏中心入口（game_center）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecPet} "桌面宠物（isgpet）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBeautify} "系统美化组件（systembeautify）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecKaomoji} "颜文字面板（SGKaomoji）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecScreenshot} "屏幕截图工具（screencapture）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecSmartAssistant} "语音输入、OCR、工具箱窗口（SGSmartAssistant、SGSpeechManage、SogouToolkits）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecSkinBox} "皮肤盒子、个人中心、皮肤推荐（SGMyInput、skin_recommend）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCloud} "云计算代理、云候选、云词库（SogouCloud、networkbase、SGCurlHelper）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAccount} "账户同步调度与登录（userNetSchedule）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecSearch} "候选中显示联网搜索推荐（SearchCand）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecUpdate} "自动升级、P2P 更新、Shiply 热更新（PinyinUp、SGDownload、shiply、sogou_torrent）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecTelemetry} "灯塔埋点、天象设备指纹、日志、崩溃反馈、Bugly（beacon、qimei、Sogoulog、crashrpt、bugly）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecPromo} "商业推广、皮肤推荐、应用盒子、推广图标（SGBizLauncher、SGWebRender、AppBox、pandorabox）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCleanSystem} "停止并删除 SogouSvc 服务、移除 9 条防火墙例外、5 条 IE 提升策略、旧计划任务与推广快捷方式。开机自启保留，可在“纯净设置”中开关。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecNoARM} "删除 ARM64 专用 DLL/EXE（Resource_ARM、SearchCand_ARM、Install_ARM 等），x64 机器可安全移除。"
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
