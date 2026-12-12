@@ -1,4 +1,4 @@
-dist/
+dist*/
 test/
 src/dist/
 sogou_pinyin_guanwang*.exe
