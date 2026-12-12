@@ -398,9 +398,6 @@ function Block-SogouNetwork {
     if ($SkipSystem -or $DryRun) { Write-Log 'SKIP network block'; return }
     $programs = @(
         (Join-Path $InstallDir '16.11.0.6387\SGTool.exe'),
-        (Join-Path $InstallDir '16.11.0.6387\SogouImeBroker.exe'),
-        (Join-Path $InstallDir 'SogouExe\SogouExe.exe'),
-        (Join-Path $InstallDir 'SogouExe\SogouSvc.exe'),
         (Join-Path $InstallDir 'Components\SogouComMgr.exe'),
         (Join-Path $InstallDir '16.11.0.6387\SogouCloud.exe'),
         (Join-Path $InstallDir '16.11.0.6387\PinyinUp.exe'),
@@ -425,7 +422,7 @@ function Repair-SettingsShortcut {
 
     # Native property page is SGMyInput.exe -page=confignormal. Use it as the
     # shortcut target directly; the SogouExe wrapper can exit without opening
-    # settings after SogouSvc has been removed.
+    # settings when the service is stopped or unavailable.
     $settings = Join-Path $InstallDir 'CleanerSouGouIMESettings.exe'
     if (Test-Path -LiteralPath $myinput) {
         $target = $myinput
@@ -488,11 +485,9 @@ try { $modules = Get-Content -LiteralPath $ModulesFile -Raw -Encoding UTF8 | Con
 try { $components = Get-Content -LiteralPath $ComponentsFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Log "ERROR reading components.json: $($_.Exception.Message)" }
 
 if ($modules) {
-    if ((Get-Opt 'CleanSystem' $false) -and -not $SkipSystem -and -not $DryRun) {
-        & sc.exe stop SogouSvc 2>$null | Out-Null
-        Start-Sleep -Milliseconds 600
-        & sc.exe delete SogouSvc 2>$null | Out-Null
-    }
+    # Keep the IME keep-alive service and its helper processes. Stopping
+    # SogouSvc / SogouImeBroker / SogouPY can make the input method disappear
+    # from the language bar until the next login.
     Stop-SogouProcesses -Names @($modules.processNames)
 
     # Optional modules: delete any group that was not explicitly kept.
@@ -542,17 +537,25 @@ if (Get-Opt 'NoComponentAutoUpdate' $false) {
 if (Get-Opt 'CleanSystem' $false) {
     Write-Log 'clean system integration'
     if (-not $SkipSystem -and -not $DryRun) {
-        & sc.exe stop SogouSvc 2>$null | Out-Null
-        Start-Sleep -Milliseconds 600
-        & sc.exe delete SogouSvc 2>$null | Out-Null
-        & schtasks.exe /Delete /TN SogouImeMgr /F 2>$null | Out-Null
+        # Keep SogouSvc and SogouImeMgr: they are the IME keep-alive path.
+        # Start the service if the official installer left it stopped.
+        $keepAliveSvc = Get-Service -Name 'SogouSvc' -ErrorAction SilentlyContinue
+        if ($keepAliveSvc -and $keepAliveSvc.Status -ne 'Running') {
+            try {
+                Start-Service -Name 'SogouSvc' -ErrorAction Stop
+                Write-Log 'started keepalive service: SogouSvc'
+            } catch {
+                Write-Log "WARN could not start SogouSvc: $($_.Exception.Message)"
+            }
+        }
     } else {
         Write-Log 'SKIP service/task cleanup'
     }
 
-    # Keep SogouPyPreloader (boot auto-start); it is controlled from the
+    # Keep SogouPyPreloader (boot auto-start), ImeGuardCom and SgImeGuard:
+    # they are part of the IME keep-alive path and are controlled from the
     # CleanerSouGouIME settings tool, not removed at install time.
-    foreach ($v in @('SogouCloud', 'ImeGuardCom', 'SgImeGuard', 'OlympicExpress')) {
+    foreach ($v in @('SogouCloud', 'OlympicExpress')) {
         Remove-RegValueSafe 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $v
     }
     Remove-RegKeySafe 'HKLM:\Software\SogouExtension'

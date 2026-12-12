@@ -397,7 +397,7 @@ SectionGroupEnd
 ; ---------------------------------------------------------------------------
 SectionGroup "性能净化（默认开启）" SecGroupClean
 
-  Section "移除后台服务 / 防火墙例外 / IE 策略 / 推广快捷方式" SecCleanSystem
+  Section "清理系统集成 / 防火墙例外 / IE 策略 / 推广快捷方式" SecCleanSystem
     WriteINIStr "$PLUGINSDIR\options.ini" "options" "CleanSystem" "1"
   SectionEnd
 
@@ -603,9 +603,9 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecUpdate} "自动升级、P2P 更新、Shiply 热更新（PinyinUp、SGDownload、shiply、sogou_torrent）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecTelemetry} "灯塔埋点、天象设备指纹、日志、崩溃反馈、Bugly（beacon、qimei、Sogoulog、crashrpt、bugly）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPromo} "商业推广、皮肤推荐、应用盒子、推广图标（SGBizLauncher、SGWebRender、AppBox、pandorabox）。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCleanSystem} "停止并删除 SogouSvc 服务、移除 9 条防火墙例外、5 条 IE 提升策略、旧计划任务与推广快捷方式。开机自启保留，可在“纯净设置”中开关。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCleanSystem} "移除 9 条防火墙例外、5 条 IE 提升策略、推广快捷方式与错误上报；保留 SogouSvc、SogouImeBroker、ImeGuardCom、SogouPyPreloader 等输入法保活项。开机自启可在“纯净设置”中开关。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecNoARM} "删除 ARM64 专用 DLL/EXE（Resource_ARM、SearchCand_ARM、Install_ARM 等），x64 机器可安全移除。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecNoComponentAutoUpdate} "删除 SogouComMgr/ComponentConfig/SuggList 及 ProgramData 组件缓存，阻止 IChat、PDF、游戏中心等扩展被自动下载回来。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecNoNativeSettings} "删除 SGMyInput.exe 原生设置/个人中心 UI，开始菜单“设置”改为纯净设置。默认不勾选，保留原生设置页。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecBlockSogouNetwork} "为 SGTool/SogouExe 等程序添加 Windows 防火墙出站阻止规则，防止扩展、皮肤、广告等被重新下载。需要管理员权限。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBlockSogouNetwork} "为 SGTool、SogouComMgr、SogouCloud、PinyinUp、SGDownload 添加 Windows 防火墙出站阻止规则，防止扩展、皮肤、广告被重新下载；不拦截 SogouSvc/SogouImeBroker/SogouExe 等保活进程。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END

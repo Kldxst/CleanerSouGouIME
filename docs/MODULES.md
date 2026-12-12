@@ -40,6 +40,7 @@
 ## 3. 核心保留（cleaner 不会删除）
 
 - IME/TSF：`SogouPY.ime`、`SogouPY64.ime`、`SogouTSF.ime`、`SogouTSF64.dll`、`SogouTSF.dll`、`SogouImeBroker.exe`、`SogouWin10Setup.exe`
+- 保活：`SogouSvc` 服务、`SogouImeMgr` 计划任务、`SogouPyPreloader`、`ImeGuardCom`、`SgImeGuard`
 - 界面：`Resource.dll`、`ImeFunc.dll`、`UIPlugin.dll`
 - 词库/模型：`sgim_*.bin`、`model.legacy.xnet`
 - 皮肤/配置：`Default.cupf`、`Config.cupf`、`Skin.dat`、`SkinDark.dat`、`TrendySkin*.dat`、`punctures.ini`、`MoHuYin.ini`、`Correction.ini`、`Fuzzy.dat`
@@ -50,9 +51,10 @@
 
 | 项目 | 动作 |
 |---|---|
-| `SogouSvc` 服务（`Sogou Pinyin Service`） | 停止并 `sc delete` |
-| `SogouImeMgr` 计划任务 | `schtasks /Delete`（如存在） |
-| 9 个 exe 的防火墙例外 | 按程序路径删除 |
+| `SogouSvc` 服务（`Sogou Pinyin Service`） | **保留**；被置为停止时尝试启动 |
+| `SogouImeMgr` 计划任务 | **保留**（输入法保活/管理器） |
+| `ImeGuardCom`、`SgImeGuard` | **保留**（输入法守护） |
+| 9 个 exe 的防火墙例外 | 按程序路径删除（不含保活进程规则） |
 | 5 个 IE 低权限提升策略 GUID | 删除注册表项 |
 | 桌面 `搜狗皮肤盒子.lnk` | 删除 |
 | 开始菜单 `链接\`、`皮肤盒子.lnk` | 删除 |

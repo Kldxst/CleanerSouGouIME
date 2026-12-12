@@ -73,10 +73,10 @@ lite 版不内嵌官方安装包，安装前有两种来源：
 
 | options key | 动作 |
 |---|---|
-| `CleanSystem`（默认 1） | 停止/删除 `SogouSvc`；删除 `SogouImeMgr` 计划任务；删除 9 条防火墙例外；删除 5 条 IE 提升策略；删除推广快捷方式；删除 `SogouExtension`/`ppup`/`store.user`/`ErrorReport`。**不删除** `SogouPyPreloader`（开机自启），该功能由“纯净设置”控制 |
+| `CleanSystem`（默认 1） | **保留** `SogouSvc` 服务、`SogouImeMgr` 计划任务、`SogouPyPreloader`、`ImeGuardCom`、`SgImeGuard`（输入法保活）；服务被置为停止时尝试启动；删除 9 条防火墙例外；删除 5 条 IE 提升策略；删除推广快捷方式；删除 `SogouExtension`/`ppup`/`store.user`/`ErrorReport` |
 | `NoARM`（默认 1） | 删除 `*_ARM.dll`、`*_ARM.exe`、`SearchCand*_ARM.dll` |
 | `NoComponentAutoUpdate`（默认 1） | 无组件选择时删除整个 `Components`（含 `SogouComMgr.exe`/`ComponentConfig.ini`）、`SogouComponents` 注册表、`ProgramData/AppData` 组件缓存、`%TEMP%\*.scpf`，阻止扩展被自动下载回来 |
-| `BlockSogouNetwork`（默认 1） | 为 `SGTool.exe`、`SogouImeBroker.exe`、`SogouExe.exe`、`SogouSvc.exe`、`SogouComMgr.exe`、`SogouCloud.exe`、`PinyinUp.exe`、`SGDownload.exe` 添加 Windows 防火墙出站阻止规则 |
+| `BlockSogouNetwork`（默认 1） | 为 `SGTool.exe`、`SogouComMgr.exe`、`SogouCloud.exe`、`PinyinUp.exe`、`SGDownload.exe` 添加 Windows 防火墙出站阻止规则；不拦截 `SogouSvc.exe`、`SogouImeBroker.exe`、`SogouExe.exe` |
 
 ## 3. 纯净设置工具
 
@@ -165,6 +165,6 @@ NewsDisabledEx=1
 1. 官方安装器会先安装全部组件，再删除未选项；安装时间/磁盘写入不会减少。
 2. `SGMyInput.exe` 是原生属性设置页，默认保留；若它缺失，设置页无法打开，需要重新安装/修复。
 3. 删除 `SogouCloud.exe` 后，云候选/云词库/账户页不可用；本地输入不受影响。
-4. 删除 `SogouSvc` 后，修复器/组件安装/提权相关功能可能不可用；需要时可取消“性能净化”。
+4. `SogouSvc`、`SogouImeBroker`、`SogouImeMgr`、`ImeGuardCom` 属于输入法保活链路，默认不删除；强行删除可能导致输入法从语言栏消失或偶尔掉线。
 5. 官方安装器升级会恢复被删文件；纯净版默认移除自动更新，升级需卸载后重装。
 6. `SogouComMgr -disableallcom` / `-enablecom` 是内部 CLI，未公开文档；不同版本行为可能变化。删除目录仍是主要手段。

@@ -5,7 +5,7 @@
 
 > **全网最强搜狗输入法** · 非官方、开源、可选择的搜狗输入法纯净安装器。
 >
-> **默认精简**：账号、广告、推广、皮肤盒子入口、自动更新、搜索候选、遥测、后台服务/自启。
+> **默认精简**：账号、广告、推广、皮肤盒子入口、自动更新、搜索候选、遥测、非必要后台集成。
 >
 > **默认保留**：核心输入、词库、补全、联想、智能人名、设置与修复工具。
 
@@ -60,9 +60,9 @@ CleanerSouGouIME 不是一个“破解版”，也不分发任何搜狗二进制
 
 ### 2.2 性能净化（默认开启）
 
-- 停止并删除 `SogouSvc` 服务（`Sogou Pinyin Service`）；
-- **保留**开机自启 `SogouPyPreloader`（默认开启，可在“纯净设置”里关闭）；
-- 删除旧版计划任务 `SogouImeMgr`（如存在）；
+- **保留**输入法保活服务 `SogouSvc`（`Sogou Pinyin Service`）；如果官方安装器把它置为停止，安装完成后尝试启动；
+- **保留**开机自启 `SogouPyPreloader`、`ImeGuardCom`、`SgImeGuard`（默认开启，可在“纯净设置”里关闭）；
+- **保留** `SogouImeMgr` 计划任务和 `SogouImeBroker.exe`，避免输入法从语言栏消失；
 - 删除 9 条防火墙程序例外；
 - 删除 5 条 IE 低权限提升策略；
 - 删除桌面 `搜狗皮肤盒子` 快捷方式；保留 `搜狗输入法修复器`；
@@ -75,6 +75,7 @@ CleanerSouGouIME 不是一个“破解版”，也不分发任何搜狗二进制
 ### 2.3 默认保留
 
 - `SogouPY.ime` / `SogouPY64.ime`、`SogouTSF.ime` / `SogouTSF64.dll`、`SogouImeBroker.exe`
+- `SogouSvc` 服务、`SogouImeMgr` 计划任务、`ImeGuardCom` / `SgImeGuard` 保活项
 - `Resource.dll`、`ImeFunc.dll`、`UIPlugin.dll`
 - `sgim_*.bin` 系统词库、语言模型、补全/联想数据
 - `SGTool.exe` 设置/托盘/输入法管理器
@@ -103,7 +104,7 @@ CleanerSouGouIME 不是一个“破解版”，也不分发任何搜狗二进制
 - `SGBizLauncher.exe`、`SGWebRender.exe`（商业推广/内嵌渲染）
 - `PinyinUp.exe`、`SGDownload.exe`、`shiply.dll`、`sogou_torrent.dll`（更新/P2P/热更新）
 - `beacon_sdk*`、`qimei*`、`Sogoulog*`、`crashrpt.exe`、`bugly\`（遥测/崩溃反馈）
-- `SogouSvc` 服务、`SogouImeMgr` 计划任务、防火墙例外、IE 提升策略
+- 非必要的防火墙例外、IE 提升策略（`SogouSvc` 保活服务与 `SogouImeMgr` 计划任务保留）
 
 同时清理 `SogouExtension`、`SogouInput.ppup`、`SogouInput.store.user`、`SogouInput\ErrorReport` 等非必要注册表项，并写入关闭广告/弹窗/搜索候选/云候选/新闻的默认值。
 
@@ -149,7 +150,7 @@ CleanerSouGouIME 不是一个“破解版”，也不分发任何搜狗二进制
 ┌─────────────────────────────┐
 │ cleaner.ps1                 │
 │  · 删除未选模块/组件        │
-│  · 清理服务/自启/防火墙     │
+│  · 清理防火墙/IE/推广       │
 │  · 写入纯净默认值           │
 │  · 写日志                   │
 └─────────────────────────────┘
@@ -255,6 +256,9 @@ A：到搜狗输入法官网手动下载安装包，重新运行 CleanerSouGouIM
 
 **Q：为什么扩展功能会被自动下载回来？**
 A：`SogouComMgr.exe`/`SGTool.exe` 带有组件自动更新逻辑，会从 `dl.pinyin.sogou.com` 拉取 `.scpf` 包。新版默认勾选“阻止扩展组件自动下载”和“阻止搜狗联网下载扩展”：删除 `SogouComMgr`/`ComponentConfig`/`SuggList`、组件缓存和 `%TEMP%\*.scpf`，并给 `SGTool`、`SogouExe`、`SogouComMgr` 等加 Windows 防火墙出站阻止规则。若你手动取消了这两个勾选，扩展仍可能被拉回。
+
+**Q：输入法偶尔从语言栏消失、掉线怎么办？**
+A：默认保留 `SogouSvc` 服务、`SogouImeBroker.exe`、`SogouImeMgr` 计划任务、`ImeGuardCom` / `SgImeGuard` 和 `SogouPyPreloader` 这些保活链路，不要手动删除。若已被删除，重新运行安装器修复并重启；仍异常时先卸载再重装。
 
 **Q：开机自启怎么关？**
 A：开始菜单 → 搜狗输入法 → **纯净设置**，取消“开机自启”即可；重新勾选即可恢复。安装时默认保留，不作为安装组件。

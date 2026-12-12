@@ -93,7 +93,6 @@
     "SogouImeRepair",
     "crashrpt",
     "sgfeedbackhelper",
-    "SogouImeBroker",
     "launcher_server",
     "biz_helper",
     "biz_notify",
@@ -101,9 +100,6 @@
     "game_center",
     "IChat",
     "SGKaomoji",
-    "screencapture",
-    "SogouPY",
-    "SogouExe",
-    "SogouSvc"
+    "screencapture"
   ]
 }
