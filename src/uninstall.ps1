@@ -90,11 +90,20 @@ function Take-OwnershipTree([string]$Path) {
 function Remove-File([string]$Path) {
     if ($DryRun) { if (Test-Path -LiteralPath $Path) { Write-Log "DRY remove file: $Path" }; return }
     if (-not (Test-Path -LiteralPath $Path)) { return }
-    Take-Ownership $Path
-    for ($i = 1; $i -le 4; $i++) {
+    for ($i = 1; $i -le 2; $i++) {
         try {
             Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
             Write-Log "removed: $Path"
+            return
+        } catch {
+            Start-Sleep -Milliseconds 150
+        }
+    }
+    Take-Ownership $Path
+    for ($i = 1; $i -le 3; $i++) {
+        try {
+            Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
+            Write-Log "removed after takeown: $Path"
             return
         } catch {
             Start-Sleep -Milliseconds 300
