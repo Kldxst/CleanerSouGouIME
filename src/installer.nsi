@@ -366,8 +366,10 @@ Section "-Install" SecInstall
     WriteINIStr "$PLUGINSDIR\options.ini" "options" "CleanSystem" "0"
   !else
     !ifdef EMBED_ORIGINAL
-      File /oname=sogou_setup.exe "${ORIGINAL_INSTALLER}"
-      StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_setup.exe"
+      ; Keep the official filename: the Sogou installer derives region/type
+      ; information from its own executable name.
+      File /oname=sogou_pinyin_guanwang16.11.exe "${ORIGINAL_INSTALLER}"
+      StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_pinyin_guanwang16.11.exe"
     !endif
   !endif
 
@@ -376,23 +378,64 @@ Section "-Install" SecInstall
       ${If} $OriginalInstaller == ""
         DetailPrint "正在自动下载官方安装包..."
         DetailPrint "下载地址：$DownloadUrl"
-        nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\download.ps1" -Url "$DownloadUrl" -OutFile "$PLUGINSDIR\sogou_setup.exe"'
+        nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\download.ps1" -Url "$DownloadUrl" -OutFile "$PLUGINSDIR\sogou_pinyin_guanwang16.11.exe"'
         Pop $DownloadResult
         ${If} $DownloadResult != 0
           MessageBox MB_ICONSTOP|MB_OK "自动下载失败。$\r$\n$\r$\n请手动下载官方搜狗输入法安装包，重新运行本工具，在“选择官方安装包”页取消自动下载并选择本地文件。"
           Abort
         ${EndIf}
-        StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_setup.exe"
+        StrCpy $OriginalInstaller "$PLUGINSDIR\sogou_pinyin_guanwang16.11.exe"
       ${EndIf}
     ${EndIf}
   !endif
 
   DetailPrint "正在调用官方安装引擎（静默安装）..."
   DetailPrint "目标目录：$INSTDIR"
-  ExecWait '"$OriginalInstaller" /S /D=$INSTDIR' $0
-  ${If} $0 != 0
-    MessageBox MB_ICONSTOP|MB_OK "官方安装引擎返回错误代码：$0$\r$\n$\r$\n请确认安装包完整、当前用户有管理员权限，并重试。"
+  ; Pre-seed the install path instead of passing /D= on the command line:
+  ; Sogou's installer is a custom NSIS build and paths containing spaces /
+  ; parentheses (the default Program Files path) can make /D= parsing fail.
+  ${IfNot} ${FileExists} "$OriginalInstaller"
+    MessageBox MB_ICONSTOP|MB_OK "安装包不存在：$\r$\n$OriginalInstaller"
     Abort
+  ${EndIf}
+  ${GetSize} "$OriginalInstaller" "/S=0K" $2 $3 $4
+  DetailPrint "安装包大小：$2 KB"
+
+  CreateDirectory "$INSTDIR"
+  FileOpen $9 "$INSTDIR\CleanerSouGouIME-install.log" w
+  FileWrite $9 "CleanerSouGouIME installer$\r$\n"
+  FileWrite $9 "Official installer: $OriginalInstaller$\r$\n"
+  FileWrite $9 "Size: $2 KB$\r$\n"
+
+  !ifdef TEST_MODE
+    ExecWait '"$OriginalInstaller" /S /D=$INSTDIR' $0
+  !else
+    WriteRegStr HKLM "Software\SogouInput" "" "$INSTDIR"
+    ExecWait '"$OriginalInstaller" /S' $0
+  !endif
+
+  ${If} $0 == -1
+    DetailPrint "首次启动返回 -1，尝试从安装目录重试（规避临时目录执行限制）..."
+    FileWrite $9 "First attempt returned -1; retrying from install dir.$\r$\n"
+    CreateDirectory "$INSTDIR"
+    ${If} $OriginalInstaller != "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+      CopyFiles /SILENT "$OriginalInstaller" "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+      StrCpy $OriginalInstaller "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+    ${EndIf}
+    ExecWait '"$OriginalInstaller" /S' $0
+  ${EndIf}
+
+  FileWrite $9 "Exit code: $0$\r$\n"
+  FileClose $9
+
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP|MB_OK "官方安装引擎返回错误代码：$0$\r$\n$\r$\n可能原因：$\r$\n1. 安装包不完整或被杀毒软件拦截；$\r$\n2. 当前用户没有管理员权限；$\r$\n3. 目标目录不可写。$\r$\n$\r$\n可尝试：关闭拦截、换一个安装目录，或手动运行官方安装包。$\r$\n$\r$\n详细日志：$INSTDIR\CleanerSouGouIME-install.log"
+    Abort
+  ${EndIf}
+
+  ; Remove the fallback copy from the install root if we created it.
+  ${If} $OriginalInstaller == "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
+    Delete "$INSTDIR\sogou_pinyin_guanwang16.11.exe"
   ${EndIf}
 
   Sleep 2500

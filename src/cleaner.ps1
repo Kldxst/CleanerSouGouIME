@@ -163,6 +163,7 @@ function Remove-Components {
         Write-Log 'No optional components selected: removing Components folder.'
         Remove-PathSafe $compDir
         Remove-RegKeySafe 'HKLM:\Software\SogouComponents'
+        Remove-RegKeySafe 'HKLM:\Software\WOW6432Node\SogouComponents'
         return
     }
 
@@ -332,6 +333,7 @@ if (Get-Opt 'CleanSystem' $true) {
         Remove-RegValueSafe 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $v
     }
     Remove-RegKeySafe 'HKLM:\Software\SogouExtension'
+    Remove-RegKeySafe 'HKLM:\Software\WOW6432Node\SogouExtension'
     Remove-RegKeySafe 'HKCU:\Software\SogouInput\ErrorReport'
     Remove-RegKeySafe 'HKCU:\Software\SogouInput.store.user'
 

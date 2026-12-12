@@ -80,6 +80,22 @@ CleanerSouGouIME 不是一个“破解版”，也不分发任何搜狗二进制
 - 开始菜单“设置”“设置向导”“输入法管理器”“修复器”快捷方式
 - 默认皮肤与基础配置
 
+### 2.4 性能与内存
+
+默认预设会移除以下“重”模块，减少后台进程、CEF 渲染进程、网络轮询和不必要的注册表读写：
+
+- `SogouCloud.exe`（云计算代理 / CEF 页面）
+- `SGSmartAssistant.exe`、`SGSpeechManage.dll`、`SogouToolkits*`（工具箱/语音/OCR）
+- `SGMyInput.exe`（个人中心/皮肤盒子）
+- `SGBizLauncher.exe`、`SGWebRender.exe`（商业推广/内嵌渲染）
+- `PinyinUp.exe`、`SGDownload.exe`、`shiply.dll`、`sogou_torrent.dll`（更新/P2P/热更新）
+- `beacon_sdk*`、`qimei*`、`Sogoulog*`、`crashrpt.exe`、`bugly\`（遥测/崩溃反馈）
+- `SogouSvc` 服务、`SogouImeMgr` 计划任务、防火墙例外、IE 提升策略
+
+同时清理 `SogouExtension`、`SogouInput.ppup`、`SogouInput.store.user`、`SogouInput\ErrorReport` 等非必要注册表项，并写入关闭广告/弹窗/搜索候选/云候选/新闻的默认值。
+
+**保留开机自启**（`SogouPyPreloader`），它可以在“纯净设置”中随时关闭；不修改 `SogouPY.ime`、`SogouTSF64.dll`、`UIPlugin.dll` 等核心二进制，避免破坏输入稳定性。实际内存收益取决于系统、版本和使用场景（是否使用云/工具箱/皮肤）。
+
 ## 3. 工作原理
 
 ```
@@ -186,6 +202,9 @@ CleanerSouGouIME/
 
 **Q：为什么 full 版还是 225 MB？**
 A：因为内嵌了官方安装包。官方安装包本身约 215 MB，压缩后变化不大。lite 版只有约 100 KB，运行时选择官方安装包。
+
+**Q：安装时提示“官方安装引擎返回错误代码：-1”？**
+A：`-1` 通常表示无法启动官方安装包（临时目录执行限制、杀毒软件拦截）或 `/D=` 路径解析失败。新版本已改为预写注册表安装路径，并在 `-1` 时自动从安装目录重试；仍失败时请手动运行官方安装包，或关闭拦截后换一个不含空格/括号的目录重试。
 
 **Q：自动下载失败怎么办？**
 A：到搜狗输入法官网手动下载安装包，重新运行 CleanerSouGouIME，在“选择官方安装包”页取消“自动下载”，选择本地文件即可。工具会校验 MZ 头和大小；版本不必严格是 16.11。
