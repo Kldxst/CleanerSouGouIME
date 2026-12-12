@@ -1,6 +1,9 @@
 # CleanerSouGouIME
 
-> 非官方、开源、可选择的搜狗输入法纯净安装器。
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/Kldxst/CleanerSouGouIME)](https://github.com/Kldxst/CleanerSouGouIME/releases)
+
+> **全网最强搜狗输入法** · 非官方、开源、可选择的搜狗输入法纯净安装器。
 >
 > **默认精简**：账号、广告、推广、皮肤盒子入口、自动更新、搜索候选、遥测、后台服务/自启。
 >
@@ -273,4 +276,6 @@ A：默认移除 ARM 冗余文件（`NoARM`）。如果你在 ARM64 Windows 上�
 
 ## 9. License
 
-本仓库的脚本、NSIS 代码、文档以 **MIT License** 发布。搜狗输入法及其相关文件、商标、安装包版权归其权利人所有，不在本仓库许可范围内。
+本仓库的脚本、NSIS 代码、文档以 **GNU Affero General Public License v3.0（AGPL-3.0-or-later）** 发布，完整文本见 [LICENSE](LICENSE)。
+
+搜狗输入法及其相关文件、商标、安装包版权归其权利人所有，不在本仓库许可范围内；`CleanerSouGouIME` 不包含、不分发任何搜狗二进制文件。

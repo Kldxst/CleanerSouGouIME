@@ -36,7 +36,7 @@ VIProductVersion "1.0.0.0"
 VIAddVersionKey /LANG=2052 "ProductName" "CleanerSouGouIME"
 VIAddVersionKey /LANG=2052 "FileDescription" "搜狗输入法纯净安装器"
 VIAddVersionKey /LANG=2052 "CompanyName" "${APP_PUBLISHER}"
-VIAddVersionKey /LANG=2052 "LegalCopyright" "MIT License (wrapper only)"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "AGPL-3.0-or-later"
 VIAddVersionKey /LANG=2052 "FileVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${APP_VERSION}"
 
@@ -429,6 +429,8 @@ Section "-Install" SecInstall
   File /oname=components.json "config\components.json"
   File /oname=CleanerSouGouIMESettings.exe "..\dist\CleanerSouGouIMESettings.exe"
   File /oname=CleanerSouGouIME-uninstall.exe "..\dist\CleanerSouGouIME-uninstall.exe"
+  File /oname=LICENSE "..\LICENSE"
+  File /oname=NOTICE "..\NOTICE"
 
   ; Official installer: embedded in full build, user-selected in lite build.
   !ifdef TEST_MODE
@@ -535,6 +537,8 @@ Section "-Install" SecInstall
   ; at the clean settings panel when native settings are removed.
   CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIMESettings.exe" "$INSTDIR\CleanerSouGouIMESettings.exe"
   CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIME-uninstall.exe" "$INSTDIR\CleanerSouGouIME-uninstall.exe"
+  CopyFiles /SILENT "$PLUGINSDIR\LICENSE" "$INSTDIR\LICENSE"
+  CopyFiles /SILENT "$PLUGINSDIR\NOTICE" "$INSTDIR\NOTICE"
 
   DetailPrint "正在按选择精简组件与推广模块..."
   nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\cleaner.ps1" -InstallDir "$INSTDIR" -OptionsFile "$PLUGINSDIR\options.ini" -ModulesFile "$PLUGINSDIR\modules.json" -ComponentsFile "$PLUGINSDIR\components.json"'
@@ -549,6 +553,8 @@ Section "-Install" SecInstall
   ; Settings tool + uninstaller + shortcuts
   CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIMESettings.exe" "$INSTDIR\CleanerSouGouIMESettings.exe"
   CopyFiles /SILENT "$PLUGINSDIR\CleanerSouGouIME-uninstall.exe" "$INSTDIR\CleanerSouGouIME-uninstall.exe"
+  CopyFiles /SILENT "$PLUGINSDIR\LICENSE" "$INSTDIR\LICENSE"
+  CopyFiles /SILENT "$PLUGINSDIR\NOTICE" "$INSTDIR\NOTICE"
   SetShellVarContext current
   CreateDirectory "$SMPROGRAMS\搜狗输入法"
   CreateShortCut "$SMPROGRAMS\搜狗输入法\纯净设置.lnk" "$INSTDIR\CleanerSouGouIMESettings.exe" "" "$INSTDIR\CleanerSouGouIMESettings.exe" 0
