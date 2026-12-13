@@ -1,80 +1,80 @@
 {
   "optional": {
     "KeepTools": [
-      "16.11.0.6387\\SGTool.exe",
-      "16.11.0.6387\\SGWizard.exe",
-      "16.11.0.6387\\SGMiniBrowserHelperHost.dll",
-      "16.11.0.6387\\tab_sdk.dll",
-      "16.11.0.6387\\SogouImeRepair.exe",
-      "16.11.0.6387\\Install64.exe",
-      "16.11.0.6387\\HWSignature.dll",
-      "16.11.0.6387\\ZipLib.dll",
-      "16.11.0.6387\\ZipLib64.dll"
+      "{VERSION}\\SGTool.exe",
+      "{VERSION}\\SGWizard.exe",
+      "{VERSION}\\SGMiniBrowserHelperHost.dll",
+      "{VERSION}\\tab_sdk.dll",
+      "{VERSION}\\SogouImeRepair.exe",
+      "{VERSION}\\Install64.exe",
+      "{VERSION}\\HWSignature.dll",
+      "{VERSION}\\ZipLib.dll",
+      "{VERSION}\\ZipLib64.dll"
     ],
     "KeepNativeSettings": [
-      "16.11.0.6387\\SGMyInput.exe",
-      "16.11.0.6387\\skin_recommend.cupf",
-      "16.11.0.6387\\skin_btn_tips.cupf",
-      "16.11.0.6387\\SkinPreview"
+      "{VERSION}\\SGMyInput.exe",
+      "{VERSION}\\skin_recommend.cupf",
+      "{VERSION}\\skin_btn_tips.cupf",
+      "{VERSION}\\SkinPreview"
     ],
     "KeepKaomoji": [
-      "16.11.0.6387\\SGKaomoji.exe",
-      "16.11.0.6387\\SGKaomoji.cupf",
-      "16.11.0.6387\\kaomoji_sugg.bin"
+      "{VERSION}\\SGKaomoji.exe",
+      "{VERSION}\\SGKaomoji.cupf",
+      "{VERSION}\\kaomoji_sugg.bin"
     ],
     "KeepScreenshot": [
-      "16.11.0.6387\\screencapture.exe",
-      "16.11.0.6387\\screencapture.cupf"
+      "{VERSION}\\screencapture.exe",
+      "{VERSION}\\screencapture.cupf"
     ],
     "KeepSmartAssistant": [
-      "16.11.0.6387\\SGSmartAssistant.exe",
-      "16.11.0.6387\\SGSpeechManage.dll",
-      "16.11.0.6387\\SogouToolkits.exe",
-      "16.11.0.6387\\SogouToolkitsCore.dll"
+      "{VERSION}\\SGSmartAssistant.exe",
+      "{VERSION}\\SGSpeechManage.dll",
+      "{VERSION}\\SogouToolkits.exe",
+      "{VERSION}\\SogouToolkitsCore.dll"
     ],
     "KeepSkinBox": [],
     "KeepCloud": [
-      "16.11.0.6387\\SogouCloud.exe",
-      "16.11.0.6387\\networkbase.dll",
-      "16.11.0.6387\\SGCurlHelper.dll"
+      "{VERSION}\\SogouCloud.exe",
+      "{VERSION}\\networkbase.dll",
+      "{VERSION}\\SGCurlHelper.dll"
     ],
     "KeepAccount": [
-      "16.11.0.6387\\userNetSchedule.exe"
+      "{VERSION}\\userNetSchedule.exe"
     ],
     "KeepSearch": [
-      "16.11.0.6387\\SearchCand.dll",
-      "16.11.0.6387\\SearchCand64.dll",
-      "16.11.0.6387\\SearchCand_ARM.dll",
-      "16.11.0.6387\\SearchCand64_ARM.dll"
+      "{VERSION}\\SearchCand.dll",
+      "{VERSION}\\SearchCand64.dll",
+      "{VERSION}\\SearchCand_ARM.dll",
+      "{VERSION}\\SearchCand64_ARM.dll"
     ],
     "KeepUpdate": [
-      "16.11.0.6387\\PinyinUp.exe",
-      "16.11.0.6387\\SGDownload.exe",
-      "16.11.0.6387\\shiply.dll",
-      "16.11.0.6387\\sogou_torrent.dll"
+      "{VERSION}\\PinyinUp.exe",
+      "{VERSION}\\SGDownload.exe",
+      "{VERSION}\\shiply.dll",
+      "{VERSION}\\sogou_torrent.dll"
     ],
     "KeepTelemetry": [
-      "16.11.0.6387\\beacon_sdk.dll",
-      "16.11.0.6387\\beacon_sdk64.dll",
-      "16.11.0.6387\\qimei.dll",
-      "16.11.0.6387\\qimei64.dll",
-      "16.11.0.6387\\Sogoulog.dll",
-      "16.11.0.6387\\Sogoulog64.dll",
-      "16.11.0.6387\\crashrpt.exe",
-      "16.11.0.6387\\sgfeedbackhelper.exe",
-      "16.11.0.6387\\bugly"
+      "{VERSION}\\beacon_sdk.dll",
+      "{VERSION}\\beacon_sdk64.dll",
+      "{VERSION}\\qimei.dll",
+      "{VERSION}\\qimei64.dll",
+      "{VERSION}\\Sogoulog.dll",
+      "{VERSION}\\Sogoulog64.dll",
+      "{VERSION}\\crashrpt.exe",
+      "{VERSION}\\sgfeedbackhelper.exe",
+      "{VERSION}\\bugly"
     ],
     "KeepPromo": [
-      "16.11.0.6387\\SGBizLauncher.exe",
-      "16.11.0.6387\\SGWebRender.exe",
-      "16.11.0.6387\\pandorabox.cupf",
-      "16.11.0.6387\\AppBox"
+      "{VERSION}\\SGBizLauncher.exe",
+      "{VERSION}\\SGWebRender.exe",
+      "{VERSION}\\pandorabox.cupf",
+      "{VERSION}\\AppBox"
     ]
   },
   "armPatterns": [
-    "16.11.0.6387\\*_ARM.dll",
-    "16.11.0.6387\\*_ARM.exe",
-    "16.11.0.6387\\SearchCand*_ARM.dll"
+    "{VERSION}\\*_ARM.dll",
+    "{VERSION}\\*_ARM.exe",
+    "{VERSION}\\SearchCand*_ARM.dll"
   ],
   "processNames": [
     "SogouCloud",
