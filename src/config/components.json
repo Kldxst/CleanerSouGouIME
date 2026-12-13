@@ -31,6 +31,7 @@
     "key": "BizCenter",
     "name": "PDF / 商业中心",
     "uid": 1038,
+    "extraUids": [1039],
     "folder": "biz_center",
     "extraFolders": ["biz_pdf"],
     "note": "PDF 阅读/转换、资源管理器右键菜单、5 个 MSIX"

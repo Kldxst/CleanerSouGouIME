@@ -62,10 +62,15 @@ try {
         throw 'makensis.exe not found. Install NSIS 3.x or pass -NsisPath.'
     }
 
-    if (-not (Test-Path -LiteralPath $OutputDir)) {
-        New-Item -ItemType Directory -Path $OutputDir | Out-Null
+    if ([System.IO.Path]::IsPathRooted($OutputDir)) {
+        $outDirFull = [System.IO.Path]::GetFullPath($OutputDir)
     }
-    $outDirFull = [System.IO.Path]::GetFullPath((Join-Path $root $OutputDir))
+    else {
+        $outDirFull = [System.IO.Path]::GetFullPath((Join-Path $root $OutputDir))
+    }
+    if (-not (Test-Path -LiteralPath $outDirFull)) {
+        New-Item -ItemType Directory -Path $outDirFull -Force | Out-Null
+    }
 
     # Build the standalone settings tool first; the main installer embeds it.
     $settingsOut = Join-Path $outDirFull 'CleanerSouGouIMESettings.exe'
@@ -78,7 +83,7 @@ try {
     & $NsisPath /V2 "/DOUTPUT_FILE=$uninstallOut" (Join-Path $root 'src\uninstall.nsi')
     if ($LASTEXITCODE -ne 0) { throw "uninstaller build failed with code $LASTEXITCODE" }
 
-    $defines = @()
+    $defines = @("/DDIST_DIR=$outDirFull")
     if ($Test) {
         if ([string]::IsNullOrWhiteSpace($TestSetup)) {
             $TestSetup = Join-Path $root 'test\fake_setup.exe'

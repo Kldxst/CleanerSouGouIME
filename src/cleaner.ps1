@@ -30,15 +30,25 @@ $script:ErrorCount = 0
 $script:Options = @{}
 $script:NeedsReboot = $false
 $script:NativeFileReady = $false
+$script:VersionDirs = @()
+$script:PrimaryVersionDir = '16.11.0.6387'
 
-$InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+$InstallDir = $InstallDir.Trim().Trim('"')
+try {
+    $InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+} catch {
+    Write-Host "[ERROR] Invalid InstallDir: $InstallDir : $($_.Exception.Message)"
+    exit 3
+}
 $script:LogPath = Join-Path $InstallDir 'CleanerSouGouIME.log'
 
 function Write-Log {
     param([string]$Message)
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
     Write-Host $line
-    try { Add-Content -LiteralPath $script:LogPath -Value $line -Encoding UTF8 -ErrorAction SilentlyContinue } catch { }
+    if (-not $DryRun) {
+        try { Add-Content -LiteralPath $script:LogPath -Value $line -Encoding UTF8 -ErrorAction SilentlyContinue } catch { }
+    }
 }
 
 function Read-Options {
@@ -47,8 +57,11 @@ function Read-Options {
         return
     }
     Get-Content -LiteralPath $OptionsFile -Encoding UTF8 | ForEach-Object {
-        if ($_ -match '^\s*([^=]+?)\s*=\s*(.*?)\s*$') {
-            $script:Options[$matches[1]] = $matches[2]
+        $trimmed = $_.Trim()
+        if ([string]::IsNullOrEmpty($trimmed)) { return }
+        if ($trimmed.StartsWith('[') -or $trimmed.StartsWith(';') -or $trimmed.StartsWith('#')) { return }
+        if ($trimmed -match '^([^=]+?)\s*=\s*(.*)$') {
+            $script:Options[$matches[1].Trim()] = $matches[2].Trim()
         }
     }
 }
@@ -57,6 +70,60 @@ function Get-Opt {
     param([string]$Key, [bool]$Default = $false)
     if ($script:Options.ContainsKey($Key)) { return ($script:Options[$Key] -eq '1') }
     return $Default
+}
+
+function Resolve-VersionDirs {
+    $found = New-Object System.Collections.Generic.List[object]
+    if (Test-Path -LiteralPath $InstallDir) {
+        Get-ChildItem -LiteralPath $InstallDir -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.Name -match '^\d+(\.\d+){1,3}$') {
+                $verObj = $null
+                try { $verObj = [version]$_.Name } catch { $verObj = [version]'0.0.0.0' }
+                $hasCore = (Test-Path -LiteralPath (Join-Path $_.FullName 'Resource.dll')) -or
+                           (Test-Path -LiteralPath (Join-Path $_.FullName 'ImeFunc.dll')) -or
+                           (Test-Path -LiteralPath (Join-Path $_.FullName 'SGTool.exe'))
+                $found.Add([PSCustomObject]@{
+                    Name    = $_.Name
+                    Version = $verObj
+                    HasCore = $hasCore
+                })
+            }
+        }
+    }
+
+    if ($found.Count -gt 0) {
+        $sorted = @($found | Sort-Object -Property @{ Expression = { $_.HasCore }; Descending = $true }, @{ Expression = { $_.Version }; Descending = $true })
+        $script:VersionDirs = @($sorted | ForEach-Object { $_.Name })
+        $script:PrimaryVersionDir = $script:VersionDirs[0]
+        Write-Log "detected version dir(s): $($script:VersionDirs -join ', ') (primary=$($script:PrimaryVersionDir))"
+        return
+    }
+
+    if (-not $SkipSystem) {
+        foreach ($view in @([Microsoft.Win32.RegistryView]::Registry32, [Microsoft.Win32.RegistryView]::Registry64)) {
+            $base = $null; $sub = $null
+            try {
+                $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
+                $sub = $base.OpenSubKey('Software\SogouInput')
+                if ($sub) {
+                    $regVer = [string]$sub.GetValue('Version', '')
+                    if (-not [string]::IsNullOrWhiteSpace($regVer)) {
+                        $script:VersionDirs = @($regVer.Trim())
+                        $script:PrimaryVersionDir = $regVer.Trim()
+                        Write-Log "using version from registry: $($script:PrimaryVersionDir)"
+                        return
+                    }
+                }
+            } catch { } finally {
+                if ($sub) { $sub.Dispose() }
+                if ($base) { $base.Dispose() }
+            }
+        }
+    }
+
+    $script:VersionDirs = @('16.11.0.6387')
+    $script:PrimaryVersionDir = '16.11.0.6387'
+    Write-Log "no version subdir found; falling back to $($script:PrimaryVersionDir)"
 }
 
 function Initialize-NativeFile {
@@ -78,24 +145,39 @@ public static class CleanerNativeFile {
 
 function Add-PendingDelete {
     param([string]$Path)
+    if ($DryRun -or $SkipSystem) {
+        Write-Log "SKIP pending delete on reboot: $Path"
+        return $false
+    }
+    $sub = $null
     try {
-        $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager'
-        $current = (Get-ItemProperty -LiteralPath $key -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
-        $entry = '\??\' + $Path
-        $new = @($entry, '')
-        if ($current) { $new = @($current) + $new }
-        Set-ItemProperty -LiteralPath $key -Name PendingFileRenameOperations -Value $new -Type MultiString -ErrorAction Stop
+        $sub = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager', $true)
+        if (-not $sub) { throw 'Cannot open Session Manager registry key.' }
+        $existing = $sub.GetValue('PendingFileRenameOperations', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $list = New-Object System.Collections.Generic.List[string]
+        if ($existing) {
+            foreach ($s in @($existing)) { $list.Add([string]$s) }
+        }
+        $list.Add('\??\' + $Path)
+        $list.Add('')
+        $sub.SetValue('PendingFileRenameOperations', [string[]]$list.ToArray(), [Microsoft.Win32.RegistryValueKind]::MultiString)
         $script:NeedsReboot = $true
         Write-Log "pending delete on reboot: $Path"
         return $true
     } catch {
         Write-Log "WARN pending delete failed: $Path : $($_.Exception.Message)"
         return $false
+    } finally {
+        if ($sub) { $sub.Dispose() }
     }
 }
 
 function Schedule-DeleteOnReboot {
     param([string]$Path)
+    if ($DryRun -or $SkipSystem) {
+        Write-Log "SKIP schedule delete on reboot: $Path"
+        return $false
+    }
     Initialize-NativeFile
     if ($script:NativeFileReady) {
         try {
@@ -111,6 +193,11 @@ function Schedule-DeleteOnReboot {
 
 function Remove-FileWithRetry {
     param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    if ($DryRun) {
+        if (Test-Path -LiteralPath $Path) { Write-Log "DRY remove: $Path" }
+        return $true
+    }
     $lastError = $null
     for ($i = 1; $i -le 4; $i++) {
         try {
@@ -131,6 +218,7 @@ function Remove-FileWithRetry {
 function Remove-TreeWithRetry {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { return }
+    if ($DryRun) { Write-Log "DRY remove: $Path"; return }
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if (-not $item) { return }
 
@@ -140,11 +228,11 @@ function Remove-TreeWithRetry {
     }
 
     Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending |
+        Sort-Object { $_.FullName.Length } -Descending |
         ForEach-Object { [void](Remove-FileWithRetry $_.FullName) }
 
     Get-ChildItem -LiteralPath $Path -Recurse -Force -Directory -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending |
+        Sort-Object { $_.FullName.Length } -Descending |
         ForEach-Object {
             try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop }
             catch { [void](Schedule-DeleteOnReboot $_.FullName) }
@@ -161,8 +249,9 @@ function Remove-TreeWithRetry {
 function Remove-PathSafe {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { return }
-    try { $full = [System.IO.Path]::GetFullPath($Path) } catch { return }
-    if (-not $full.StartsWith($InstallDir, [System.StringComparison]::OrdinalIgnoreCase)) {
+    try { $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\') } catch { return }
+    $requiredPrefix = $InstallDir + '\'
+    if (-not $full.StartsWith($requiredPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
         Write-Log "SKIP outside install dir: $full"
         return
     }
@@ -174,7 +263,7 @@ function Remove-PathSafe {
 function Remove-KnownPath {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { return }
-    try { $full = [System.IO.Path]::GetFullPath($Path) } catch { return }
+    try { $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\') } catch { return }
     $allowed = @(
         (Join-Path $env:ProgramData 'SogouInput'),
         (Join-Path $env:APPDATA 'SogouInput'),
@@ -182,7 +271,13 @@ function Remove-KnownPath {
     )
     $ok = $false
     foreach ($root in $allowed) {
-        if ($full.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { $ok = $true; break }
+        if ([string]::IsNullOrWhiteSpace($root)) { continue }
+        $normRoot = [System.IO.Path]::GetFullPath($root).TrimEnd('\')
+        if ($full.Equals($normRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+            $full.StartsWith($normRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+            $ok = $true
+            break
+        }
     }
     if (-not $ok) { Write-Log "SKIP external path: $full"; return }
     if (-not (Test-Path -LiteralPath $full)) { return }
@@ -193,13 +288,24 @@ function Remove-KnownPath {
 function Remove-RelativePattern {
     param([string]$Relative)
     if ([string]::IsNullOrWhiteSpace($Relative)) { return }
-    $base = Join-Path $InstallDir $Relative
-    if ($Relative -match '[\*\?]') {
-        Get-ChildItem -Path $base -Force -ErrorAction SilentlyContinue | ForEach-Object {
-            Remove-PathSafe $_.FullName
+    $expandedList = @()
+    if ($Relative.Contains('{VERSION}')) {
+        foreach ($v in $script:VersionDirs) {
+            $expandedList += $Relative.Replace('{VERSION}', $v)
         }
     } else {
-        Remove-PathSafe $base
+        $expandedList += $Relative
+    }
+
+    foreach ($rel in $expandedList) {
+        $base = Join-Path $InstallDir $rel
+        if ($rel -match '[\*\?]') {
+            Get-ChildItem -Path $base -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                Remove-PathSafe $_.FullName
+            }
+        } else {
+            Remove-PathSafe $base
+        }
     }
 }
 
@@ -242,7 +348,10 @@ function Set-RegDword {
 
 function Remove-Shortcut {
     param([string]$Path)
-    if ($DryRun) { Write-Log "DRY remove shortcut: $Path"; return }
+    if ($DryRun) {
+        if (Test-Path -LiteralPath $Path) { Write-Log "DRY remove shortcut: $Path" }
+        return
+    }
     if (Test-Path -LiteralPath $Path) {
         try {
             Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
@@ -253,12 +362,41 @@ function Remove-Shortcut {
     }
 }
 
+function Get-ProcessExePath {
+    param($Process)
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($Process.Path)) { return $Process.Path }
+    } catch { }
+    try {
+        $cim = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$($Process.Id)" -ErrorAction SilentlyContinue
+        if ($cim -and -not [string]::IsNullOrWhiteSpace($cim.ExecutablePath)) { return $cim.ExecutablePath }
+    } catch { }
+    return $null
+}
+
+function Test-IsSogouProcess {
+    param($Process)
+    $exePath = Get-ProcessExePath $Process
+    if (-not [string]::IsNullOrWhiteSpace($exePath)) {
+        try {
+            $normExe = [System.IO.Path]::GetFullPath($exePath)
+            if ($normExe.StartsWith($InstallDir + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+            if ($normExe -match '(?i)\\SogouInput\\') { return $true }
+        } catch { }
+        return $false
+    }
+    # If process path cannot be queried, only allow unambiguously Sogou-specific names.
+    return ($Process.ProcessName -match '(?i)^(Sogou|SGTool|SGMyInput|SGSmartAssistant|SGBizLauncher|SGWebRender|SGDownload|SGKaomoji|SGPicFace|sgfeedbackhelper|PinyinUp|userNetSchedule|isgpet)')
+}
+
 function Stop-SogouProcesses {
     param([string[]]$Names)
     if ($DryRun) {
         foreach ($name in $Names) {
             Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
-                Write-Log "DRY stop process: $($_.ProcessName) ($($_.Id))"
+                if (Test-IsSogouProcess $_) {
+                    Write-Log "DRY stop process: $($_.ProcessName) ($($_.Id))"
+                }
             }
         }
         return
@@ -267,12 +405,19 @@ function Stop-SogouProcesses {
         $found = $false
         foreach ($name in $Names) {
             Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+                if (-not (Test-IsSogouProcess $_)) {
+                    Write-Log "SKIP unrelated process: $($_.ProcessName) ($($_.Id))"
+                    return
+                }
                 $found = $true
                 try {
-                    & taskkill.exe /F /T /PID $_.Id 2>$null | Out-Null
+                    Stop-Process -Id $_.Id -Force -ErrorAction Stop
                     Write-Log "stopped process: $($_.ProcessName) ($($_.Id))"
                 } catch {
-                    try { Stop-Process -Id $_.Id -Force -ErrorAction Stop } catch { }
+                    try {
+                        & taskkill.exe /F /PID $_.Id 2>$null | Out-Null
+                        Write-Log "stopped process (taskkill): $($_.ProcessName) ($($_.Id))"
+                    } catch { }
                 }
             }
         }
@@ -325,23 +470,32 @@ function Remove-Components {
     }
 
     foreach ($c in $Components) {
-        $folders = @($c.folder)
-        if ($c.PSObject.Properties.Name -contains 'extraFolders' -and $c.extraFolders) {
-            $folders += @($c.extraFolders)
-        }
         $keep = $selected.ContainsKey($c.key)
-        foreach ($folder in $folders) {
-            if ([string]::IsNullOrWhiteSpace($folder)) { continue }
-            $path = Join-Path $compDir $folder
-            if ($keep) {
-                if ((Test-Path -LiteralPath $comgr) -and -not $DryRun) {
-                    try {
-                        Start-Process -FilePath $comgr -ArgumentList "-enablecom $($c.uid)" -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
-                        Write-Log "SogouComMgr: enablecom $($c.uid) ($($c.name))"
-                    } catch { Write-Log "WARN SogouComMgr enablecom $($c.uid) failed" }
+        if ($keep) {
+            if ((Test-Path -LiteralPath $comgr) -and -not $DryRun) {
+                $uids = New-Object System.Collections.Generic.List[string]
+                if ($null -ne $c.uid) { $uids.Add([string]$c.uid) }
+                if ($c.PSObject.Properties.Name -contains 'extraUids' -and $c.extraUids) {
+                    foreach ($eu in @($c.extraUids)) {
+                        $s = [string]$eu
+                        if (-not [string]::IsNullOrWhiteSpace($s) -and -not $uids.Contains($s)) { $uids.Add($s) }
+                    }
                 }
-            } else {
-                Remove-PathSafe $path
+                foreach ($uid in $uids) {
+                    try {
+                        Start-Process -FilePath $comgr -ArgumentList "-enablecom $uid" -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
+                        Write-Log "SogouComMgr: enablecom $uid ($($c.name))"
+                    } catch { Write-Log "WARN SogouComMgr enablecom $uid failed" }
+                }
+            }
+        } else {
+            $folders = @($c.folder)
+            if ($c.PSObject.Properties.Name -contains 'extraFolders' -and $c.extraFolders) {
+                $folders += @($c.extraFolders)
+            }
+            foreach ($folder in $folders) {
+                if ([string]::IsNullOrWhiteSpace($folder)) { continue }
+                Remove-PathSafe (Join-Path $compDir $folder)
             }
         }
     }
@@ -355,11 +509,10 @@ function Remove-FirewallRules {
         'SogouComMgr.exe', 'userNetSchedule.exe', 'SGWebRender.exe',
         'SGMyInput.exe', 'SGBizLauncher.exe'
     )
-    $dirs = @(
-        (Join-Path $InstallDir '16.11.0.6387'),
-        (Join-Path $InstallDir 'SogouExe'),
-        (Join-Path $InstallDir 'Components')
-    )
+    $dirs = New-Object System.Collections.Generic.List[string]
+    foreach ($v in $script:VersionDirs) { $dirs.Add((Join-Path $InstallDir $v)) }
+    $dirs.Add((Join-Path $InstallDir 'SogouExe'))
+    $dirs.Add((Join-Path $InstallDir 'Components'))
 
     $removed = $false
     try {
@@ -368,7 +521,7 @@ function Remove-FirewallRules {
             $app = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule -ErrorAction SilentlyContinue
             if ($app -and $app.Program) {
                 foreach ($d in $dirs) {
-                    if ($app.Program.StartsWith($d, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    if ($app.Program.StartsWith($d + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
                         Remove-NetFirewallRule -Name $rule.Name -ErrorAction SilentlyContinue
                         Write-Log "removed firewall rule: $($rule.Name) ($($app.Program))"
                         $removed = $true
@@ -385,40 +538,68 @@ function Remove-FirewallRules {
         foreach ($e in $exes) {
             foreach ($d in $dirs) {
                 $p = Join-Path $d $e
-                if (Test-Path -LiteralPath $p) {
-                    & netsh.exe advfirewall firewall delete rule name=all program="$p" 2>$null | Out-Null
-                    Write-Log "netsh firewall delete: $p"
-                }
+                & netsh.exe advfirewall firewall delete rule name=all program="$p" 2>$null | Out-Null
             }
         }
+        Write-Log 'netsh firewall cleanup completed'
     }
 }
 
 function Block-SogouNetwork {
     if ($SkipSystem -or $DryRun) { Write-Log 'SKIP network block'; return }
-    $programs = @(
-        (Join-Path $InstallDir '16.11.0.6387\SGTool.exe'),
-        (Join-Path $InstallDir 'Components\SogouComMgr.exe'),
-        (Join-Path $InstallDir '16.11.0.6387\SogouCloud.exe'),
-        (Join-Path $InstallDir '16.11.0.6387\PinyinUp.exe'),
-        (Join-Path $InstallDir '16.11.0.6387\SGDownload.exe')
-    )
+
+    $keepCloud = Get-Opt 'KeepCloud' $false
+    $keepUpdate = Get-Opt 'KeepUpdate' $false
+
+    $programs = New-Object System.Collections.Generic.List[string]
+    foreach ($v in $script:VersionDirs) {
+        $vDir = Join-Path $InstallDir $v
+        $programs.Add((Join-Path $vDir 'SGTool.exe'))
+        if (-not $keepCloud) {
+            $programs.Add((Join-Path $vDir 'SogouCloud.exe'))
+        }
+        if (-not $keepUpdate) {
+            $programs.Add((Join-Path $vDir 'PinyinUp.exe'))
+            $programs.Add((Join-Path $vDir 'SGDownload.exe'))
+        }
+    }
+    $programs.Add((Join-Path $InstallDir 'Components\SogouComMgr.exe'))
+
+    $idx = 0
     foreach ($p in $programs) {
-        $rule = 'CleanerSouGouIME Block ' + (Split-Path -Leaf $p)
+        $leaf = Split-Path -Leaf $p
+        $rule = if ($script:VersionDirs.Count -gt 1 -and $p -notlike '*\Components\*') {
+            $parentVer = Split-Path -Leaf (Split-Path -Parent $p)
+            "CleanerSouGouIME Block $leaf ($parentVer)"
+        } else {
+            "CleanerSouGouIME Block $leaf"
+        }
         try {
             Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
             New-NetFirewallRule -DisplayName $rule -Group 'CleanerSouGouIME' -Direction Outbound -Action Block -Program $p -Profile Any -Enabled True -ErrorAction Stop | Out-Null
             Write-Log "network block rule: $rule -> $p"
         } catch {
-            Write-Log "WARN network block failed: $rule : $($_.Exception.Message)"
+            try {
+                & netsh.exe advfirewall firewall delete rule name="$rule" 2>$null | Out-Null
+                & netsh.exe advfirewall firewall add rule name="$rule" dir=out action=block program="$p" enable=yes profile=any 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Log "network block rule (netsh): $rule -> $p"
+                } else {
+                    Write-Log "WARN network block failed: $rule : $($_.Exception.Message)"
+                }
+            } catch {
+                Write-Log "WARN network block failed: $rule : $($_.Exception.Message)"
+            }
         }
+        $idx++
     }
 }
 
 function Repair-SettingsShortcut {
     if ($DryRun) { return }
-    $sgtool = Join-Path $InstallDir '16.11.0.6387\SGTool.exe'
-    $myinput = Join-Path $InstallDir '16.11.0.6387\SGMyInput.exe'
+    $verDir = Join-Path $InstallDir $script:PrimaryVersionDir
+    $sgtool = Join-Path $verDir 'SGTool.exe'
+    $myinput = Join-Path $verDir 'SGMyInput.exe'
 
     # Native property page is SGMyInput.exe -page=confignormal. Use it as the
     # shortcut target directly; the SogouExe wrapper can exit without opening
@@ -479,6 +660,8 @@ if (-not (Test-Path -LiteralPath $InstallDir)) {
     exit 3
 }
 
+Resolve-VersionDirs
+
 $modules = $null
 $components = $null
 try { $modules = Get-Content -LiteralPath $ModulesFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Log "ERROR reading modules.json: $($_.Exception.Message)" }
@@ -491,8 +674,8 @@ if ($modules) {
     Stop-SogouProcesses -Names @($modules.processNames)
 
     # Optional modules: delete any group that was not explicitly kept.
-    # KeepTools defaults to true so a standalone run never removes settings/
-    # wizard/repair by accident.
+    # KeepTools and KeepNativeSettings default to true so a standalone run
+    # never removes settings/wizard/repair by accident.
     foreach ($prop in $modules.optional.PSObject.Properties) {
         $defaultKeep = ($prop.Name -eq 'KeepTools' -or $prop.Name -eq 'KeepNativeSettings')
         if (-not (Get-Opt $prop.Name $defaultKeep)) {
@@ -529,7 +712,7 @@ if (Get-Opt 'NoComponentAutoUpdate' $false) {
     )) { Remove-KnownPath $p }
     # Downloaded .scpf component packages left in the user temp folder.
     Get-ChildItem -LiteralPath $env:TEMP -Filter '*.scpf' -File -ErrorAction SilentlyContinue |
-        ForEach-Object { Remove-FileWithRetry $_.FullName }
+        ForEach-Object { [void](Remove-FileWithRetry $_.FullName) }
 }
 
 # System integration cleanup is independent from file cleanup so that a user
@@ -564,7 +747,6 @@ if (Get-Opt 'CleanSystem' $false) {
     Remove-RegKeySafe 'HKCU:\Software\SogouInput.store.user'
 
     Remove-FirewallRules
-    if (Get-Opt 'BlockSogouNetwork' $false) { Block-SogouNetwork }
 
     foreach ($guid in @(
         '{FBBA17BD-857A-4793-9F59-0312BAD807CB}',
@@ -592,6 +774,11 @@ if (Get-Opt 'CleanSystem' $false) {
     }
 }
 
+# Outbound firewall blocking is an independent installer option.
+if (Get-Opt 'BlockSogouNetwork' $false) {
+    Block-SogouNetwork
+}
+
 # Clean defaults (safe to apply even if the values are not present).
 $zeroValues = @(
     'EnableSearchSuggestion', 'EnableAdsDispatch', 'EnableImePop',
@@ -608,10 +795,14 @@ Set-RegDword 'HKCU:\Software\SogouInput.ppup' 'NewsSwitch' 0
 Set-RegDword 'HKCU:\Software\SogouInput.ppup' 'NewsNewUser' 0
 Set-RegDword 'HKCU:\Software\SogouInput.ppup' 'NewsDisabledEx' 1
 
-# If SGMyInput was removed, repoint the Settings shortcut to SGTool.
-$myInput = Join-Path $InstallDir '16.11.0.6387\SGMyInput.exe'
-if (-not (Test-Path -LiteralPath $myInput)) {
-    Write-Log 'WARN SGMyInput.exe is missing; native settings page will not open. Reinstall the official package or uninstall first.'
+# Check native settings UI only when user chose to keep it.
+$myInput = Join-Path (Join-Path $InstallDir $script:PrimaryVersionDir) 'SGMyInput.exe'
+if (Get-Opt 'KeepNativeSettings' $true) {
+    if (-not (Test-Path -LiteralPath $myInput)) {
+        Write-Log 'WARN SGMyInput.exe is missing; native settings page will not open. Reinstall the official package or uninstall first.'
+    }
+} else {
+    Write-Log 'KeepNativeSettings=0: native settings UI removed by user choice; using CleanerSouGouIMESettings.exe.'
 }
 Repair-SettingsShortcut
 
@@ -623,6 +814,7 @@ if (-not $DryRun) {
             version    = '1.0.0'
             date       = (Get-Date).ToString('s')
             installDir = $InstallDir
+            sogouVer   = $script:PrimaryVersionDir
             options    = $script:Options
         }
         $marker | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $InstallDir 'CleanerSouGouIME.json') -Encoding UTF8

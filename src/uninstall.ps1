@@ -11,6 +11,7 @@
 param(
     [string]$InstallDir = '',
     [switch]$RemoveUserData,
+    [switch]$ForceRemoveDir,
     [switch]$DryRun
 )
 
@@ -28,7 +29,9 @@ function Write-Log {
     param([string]$Message)
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
     Write-Host $line
-    try { Add-Content -LiteralPath $script:LogPath -Value $line -Encoding UTF8 -ErrorAction SilentlyContinue } catch { }
+    if (-not $DryRun) {
+        try { Add-Content -LiteralPath $script:LogPath -Value $line -Encoding UTF8 -ErrorAction SilentlyContinue } catch { }
+    }
 }
 
 function Initialize-Native {
@@ -47,19 +50,27 @@ public static class CleanerUninstallNative {
 }
 
 function Add-PendingDelete([string]$Path) {
+    if ($DryRun) { Write-Log "DRY pending delete: $Path"; return $true }
+    $sub = $null
     try {
-        $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager'
-        $current = (Get-ItemProperty -LiteralPath $key -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
-        $entry = '\??\' + $Path
-        $new = @($entry, '')
-        if ($current) { $new = @($current) + $new }
-        Set-ItemProperty -LiteralPath $key -Name PendingFileRenameOperations -Value $new -Type MultiString -ErrorAction Stop
+        $sub = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager', $true)
+        if (-not $sub) { throw 'Cannot open Session Manager registry key.' }
+        $existing = $sub.GetValue('PendingFileRenameOperations', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $list = New-Object System.Collections.Generic.List[string]
+        if ($existing) {
+            foreach ($s in @($existing)) { $list.Add([string]$s) }
+        }
+        $list.Add('\??\' + $Path)
+        $list.Add('')
+        $sub.SetValue('PendingFileRenameOperations', [string[]]$list.ToArray(), [Microsoft.Win32.RegistryValueKind]::MultiString)
         $script:NeedsReboot = $true
         Write-Log "pending delete on reboot: $Path"
         return $true
     } catch {
         Write-Log "WARN pending delete failed: $Path : $($_.Exception.Message)"
         return $false
+    } finally {
+        if ($sub) { $sub.Dispose() }
     }
 }
 
@@ -92,13 +103,13 @@ function Take-OwnershipTree([string]$Path) {
 }
 
 function Remove-File([string]$Path) {
-    if ($DryRun) { if (Test-Path -LiteralPath $Path) { Write-Log "DRY remove file: $Path" }; return }
-    if (-not (Test-Path -LiteralPath $Path)) { return }
+    if ($DryRun) { if (Test-Path -LiteralPath $Path) { Write-Log "DRY remove file: $Path" }; return $true }
+    if (-not (Test-Path -LiteralPath $Path)) { return $true }
     for ($i = 1; $i -le 2; $i++) {
         try {
             Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
             Write-Log "removed: $Path"
-            return
+            return $true
         } catch {
             Start-Sleep -Milliseconds 150
         }
@@ -108,7 +119,7 @@ function Remove-File([string]$Path) {
         try {
             Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
             Write-Log "removed after takeown: $Path"
-            return
+            return $true
         } catch {
             Start-Sleep -Milliseconds 300
         }
@@ -117,6 +128,7 @@ function Remove-File([string]$Path) {
         $script:ErrorCount++
         Write-Log "ERROR remove: $Path"
     }
+    return $false
 }
 
 function Remove-Tree([string]$Path) {
@@ -125,19 +137,29 @@ function Remove-Tree([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { return }
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if (-not $item) { return }
-    if (-not $item.PSIsContainer) { Remove-File $Path; return }
+    if (-not $item.PSIsContainer) { [void](Remove-File $Path); return }
 
+    $hadLocked = $false
     Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | ForEach-Object { Remove-File $_.FullName }
+        Sort-Object { $_.FullName.Length } -Descending | ForEach-Object {
+            if (-not (Remove-File $_.FullName)) { $hadLocked = $true }
+        }
     Get-ChildItem -LiteralPath $Path -Recurse -Force -Directory -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | ForEach-Object {
+        Sort-Object { $_.FullName.Length } -Descending | ForEach-Object {
             try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop }
-            catch { [void](Schedule-Delete $_.FullName) }
+            catch {
+                $hadLocked = $true
+                [void](Schedule-Delete $_.FullName)
+            }
         }
     try {
         Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
         Write-Log "removed: $Path"
     } catch {
+        if ($hadLocked) {
+            [void](Schedule-Delete $Path)
+            return
+        }
         Take-OwnershipTree $Path
         try {
             Remove-Item -LiteralPath $Path -Force -Recurse -ErrorAction Stop
@@ -176,6 +198,107 @@ function Remove-RegValue([string]$Path, [string]$Name) {
     } catch { }
 }
 
+function Get-SogouInstallDirFromRegistry {
+    foreach ($view in @([Microsoft.Win32.RegistryView]::Registry32, [Microsoft.Win32.RegistryView]::Registry64)) {
+        $base = $null; $sub = $null
+        try {
+            $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
+            $sub = $base.OpenSubKey('Software\SogouInput')
+            if ($sub) {
+                $val = [string]$sub.GetValue('', '')
+                if (-not [string]::IsNullOrWhiteSpace($val)) { return $val.Trim() }
+            }
+        } catch { } finally {
+            if ($sub) { $sub.Dispose() }
+            if ($base) { $base.Dispose() }
+        }
+    }
+    return ''
+}
+
+function Test-IsDangerousDir([string]$Dir) {
+    if ([string]::IsNullOrWhiteSpace($Dir)) { return $true }
+    $norm = ''
+    try { $norm = [System.IO.Path]::GetFullPath($Dir).TrimEnd('\') } catch { return $true }
+    if ($norm -match '^[A-Za-z]:$') { return $true }
+
+    $blocked = New-Object System.Collections.Generic.List[string]
+    foreach ($cand in @(
+        $env:WINDIR,
+        (Join-Path $env:WINDIR 'System32'),
+        (Join-Path $env:WINDIR 'SysWOW64'),
+        $env:ProgramFiles,
+        ${env:ProgramFiles(x86)},
+        $env:ProgramData,
+        $env:USERPROFILE,
+        (Split-Path -Parent $env:USERPROFILE),
+        [Environment]::GetFolderPath('Desktop'),
+        [Environment]::GetFolderPath('MyDocuments'),
+        (Join-Path $env:USERPROFILE 'Downloads'),
+        $env:APPDATA,
+        $env:LOCALAPPDATA,
+        $env:TEMP,
+        $env:TMP
+    )) {
+        if (-not [string]::IsNullOrWhiteSpace($cand)) {
+            try { $blocked.Add([System.IO.Path]::GetFullPath($cand).TrimEnd('\')) } catch { }
+        }
+    }
+    foreach ($b in $blocked) {
+        if ($norm.Equals($b, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
+function Test-HasSogouSignatureFiles([string]$Dir) {
+    if ([string]::IsNullOrWhiteSpace($Dir) -or -not (Test-Path -LiteralPath $Dir)) { return $false }
+    foreach ($rel in @(
+        'SogouExe\SogouExe.exe',
+        'SogouExe\SogouSvc.exe',
+        'CleanerSouGouIME.json',
+        'CleanerSouGouIME.ini',
+        'Components\SogouComMgr.exe'
+    )) {
+        if (Test-Path -LiteralPath (Join-Path $Dir $rel)) { return $true }
+    }
+    $hasVerCore = $false
+    Get-ChildItem -LiteralPath $Dir -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_.Name -match '^\d+(\.\d+){1,3}$') {
+            foreach ($f in @('Resource.dll', 'ImeFunc.dll', 'SGTool.exe', 'Uninstall\Uninstall.exe')) {
+                if (Test-Path -LiteralPath (Join-Path $_.FullName $f)) { $hasVerCore = $true }
+            }
+        }
+    }
+    return $hasVerCore
+}
+
+function Get-ProcessExePath {
+    param($Process)
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($Process.Path)) { return $Process.Path }
+    } catch { }
+    try {
+        $cim = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$($Process.Id)" -ErrorAction SilentlyContinue
+        if ($cim -and -not [string]::IsNullOrWhiteSpace($cim.ExecutablePath)) { return $cim.ExecutablePath }
+    } catch { }
+    return $null
+}
+
+function Test-IsSogouProcess {
+    param($Process)
+    $exePath = Get-ProcessExePath $Process
+    if (-not [string]::IsNullOrWhiteSpace($exePath)) {
+        try {
+            $normExe = [System.IO.Path]::GetFullPath($exePath)
+            if (-not [string]::IsNullOrWhiteSpace($InstallDir) -and
+                $normExe.StartsWith($InstallDir + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+            if ($normExe -match '(?i)\\SogouInput\\') { return $true }
+        } catch { }
+        return $false
+    }
+    return ($Process.ProcessName -match '(?i)^(Sogou|SGTool|SGMyInput|SGSmartAssistant|SGBizLauncher|SGWebRender|SGDownload|SGKaomoji|SGPicFace|sgfeedbackhelper|PinyinUp|userNetSchedule|isgpet)')
+}
+
 function Stop-Sogou {
     if ($DryRun) { Write-Log 'DRY stop Sogou service/processes'; return }
     $names = @(
@@ -190,8 +313,16 @@ function Stop-Sogou {
         $found = $false
         foreach ($name in $names) {
             Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+                if (-not (Test-IsSogouProcess $_)) {
+                    Write-Log "SKIP unrelated process: $($_.ProcessName) ($($_.Id))"
+                    return
+                }
                 $found = $true
-                try { & taskkill.exe /F /T /PID $_.Id 2>$null | Out-Null } catch { }
+                try {
+                    Stop-Process -Id $_.Id -Force -ErrorAction Stop
+                } catch {
+                    try { & taskkill.exe /F /PID $_.Id 2>$null | Out-Null } catch { }
+                }
             }
         }
         if (-not $found) { break }
@@ -202,48 +333,89 @@ function Stop-Sogou {
     & sc.exe delete SogouSvc 2>$null | Out-Null
 }
 
-# Resolve install directory from registry if not supplied.
+# Resolve install directory from parameter or registry (never blindly delete $PSScriptRoot).
+$InstallDir = $InstallDir.Trim().Trim('"')
 if ([string]::IsNullOrWhiteSpace($InstallDir)) {
-    $InstallDir = (Get-ItemProperty 'HKLM:\Software\SogouInput' -ErrorAction SilentlyContinue).'(default)'
-    if ([string]::IsNullOrWhiteSpace($InstallDir)) {
-        $InstallDir = (Get-ItemProperty 'HKLM:\Software\WOW6432Node\SogouInput' -ErrorAction SilentlyContinue).'(default)'
+    $InstallDir = Get-SogouInstallDirFromRegistry
+}
+if ([string]::IsNullOrWhiteSpace($InstallDir) -and -not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+    if (-not (Test-IsDangerousDir $PSScriptRoot) -and (Test-HasSogouSignatureFiles $PSScriptRoot)) {
+        $InstallDir = $PSScriptRoot
     }
 }
-if ([string]::IsNullOrWhiteSpace($InstallDir)) { $InstallDir = $PSScriptRoot }
-$InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
-if ($InstallDir -match '^[A-Za-z]:\\?$' -or $InstallDir -ieq $env:WINDIR.TrimEnd('\')) {
-    Write-Log "Refusing unsafe install directory: $InstallDir"
-    exit 3
+
+$canDeleteInstallDir = $false
+if (-not [string]::IsNullOrWhiteSpace($InstallDir)) {
+    try {
+        $InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+    } catch {
+        Write-Log "Refusing invalid install directory: $InstallDir"
+        exit 3
+    }
+    if (Test-IsDangerousDir $InstallDir) {
+        Write-Log "Refusing unsafe install directory: $InstallDir"
+        exit 3
+    }
+    if (Test-Path -LiteralPath $InstallDir) {
+        if ($ForceRemoveDir -or (Test-HasSogouSignatureFiles $InstallDir)) {
+            $canDeleteInstallDir = $true
+        } else {
+            Write-Log "REFUSED directory deletion: $InstallDir does not contain SogouInput/CleanerSouGouIME marker files (pass -ForceRemoveDir to override)."
+            exit 3
+        }
+    }
 }
-Write-Log "CleanerSouGouIME uninstall starting. InstallDir=$InstallDir"
+
+Write-Log "CleanerSouGouIME uninstall starting. InstallDir=$InstallDir DryRun=$DryRun"
+
+# Discover version subdirectories before deleting InstallDir so firewall cleanup
+# and official Uninstall.exe lookup work for any Sogou 16.x version.
+$versionDirs = New-Object System.Collections.Generic.List[string]
+$official = ''
+if (-not [string]::IsNullOrWhiteSpace($InstallDir) -and (Test-Path -LiteralPath $InstallDir)) {
+    Get-ChildItem -LiteralPath $InstallDir -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d+(\.\d+){1,3}$' } |
+        Sort-Object -Property @{ Expression = { try { [version]$_.Name } catch { [version]'0.0.0.0' } }; Descending = $true } |
+        ForEach-Object {
+            $versionDirs.Add($_.Name)
+            if ([string]::IsNullOrEmpty($official)) {
+                $cand = Join-Path $_.FullName 'Uninstall\Uninstall.exe'
+                if (Test-Path -LiteralPath $cand) { $official = $cand }
+            }
+        }
+}
+if ($versionDirs.Count -eq 0) { $versionDirs.Add('16.11.0.6387') }
 
 Stop-Sogou
 
 # Prefer the official uninstaller so IME/TSF registration is removed properly.
-$official = Join-Path $InstallDir '16.11.0.6387\Uninstall\Uninstall.exe'
-if (Test-Path -LiteralPath $official) {
+if (-not [string]::IsNullOrEmpty($official) -and (Test-Path -LiteralPath $official)) {
     Write-Log "official uninstaller present: $official"
     if ($DryRun) {
         Write-Log 'DRY run official uninstaller'
     } else {
-    try {
-        $p = Start-Process -FilePath $official -ArgumentList '/S' -PassThru -ErrorAction Stop
-        if (-not $p.WaitForExit(120000)) {
-            Write-Log 'official uninstaller timed out; killing it'
-            try { $p.Kill() } catch { }
-        } else {
-            Write-Log "official uninstaller exit code: $($p.ExitCode)"
+        try {
+            $p = Start-Process -FilePath $official -ArgumentList '/S' -PassThru -ErrorAction Stop
+            if (-not $p.WaitForExit(120000)) {
+                Write-Log 'official uninstaller timed out; killing it'
+                try { $p.Kill() } catch { }
+            } else {
+                Write-Log "official uninstaller exit code: $($p.ExitCode)"
+            }
+        } catch {
+            Write-Log "official uninstaller failed: $($_.Exception.Message)"
         }
-    } catch {
-        Write-Log "official uninstaller failed: $($_.Exception.Message)"
-    }
     }
 } else {
     Write-Log 'official uninstaller not found; using force cleanup.'
 }
 
 Stop-Sogou
-Remove-Tree $InstallDir
+if ($canDeleteInstallDir) {
+    Remove-Tree $InstallDir
+} else {
+    Write-Log 'no verified install directory to delete; cleaning remaining system entries.'
+}
 
 # Application registry (both 32/64-bit views).
 $keys = @(
@@ -303,7 +475,7 @@ foreach ($id in $sogouLayoutIds) {
         try {
             $props = Get-ItemProperty -LiteralPath $preload -ErrorAction Stop
             $props.PSObject.Properties | Where-Object { $_.Value -eq $id } | ForEach-Object {
-                Remove-ItemProperty -LiteralPath $preload -Name $_.Name -Force -ErrorAction SilentlyContinue
+                Remove-RegValue $preload $_.Name
             }
         } catch { }
     }
@@ -312,7 +484,7 @@ foreach ($id in $sogouLayoutIds) {
 # IME binaries copied to System32/SysWOW64 by the official installer.
 foreach ($dir in @($env:WINDIR + '\System32', $env:WINDIR + '\SysWOW64')) {
     foreach ($f in @('SogouPY.ime', 'SogouPY64.ime', 'SogouTSF.ime', 'SogouTSF64.ime', 'SogouTSF.dll', 'SogouTSF64.dll', 'SogouImeBroker.exe')) {
-        Remove-File (Join-Path $dir $f)
+        [void](Remove-File (Join-Path $dir $f))
     }
 }
 
@@ -323,36 +495,57 @@ foreach ($v in @('SogouPyPreloader', 'SogouCloud', 'ImeGuardCom', 'SgImeGuard', 
 }
 $desktop = [Environment]::GetFolderPath('Desktop')
 foreach ($n in @('搜狗皮肤盒子.lnk', '搜狗输入法修复器.lnk')) {
-    Remove-File (Join-Path $desktop $n)
+    [void](Remove-File (Join-Path $desktop $n))
 }
 foreach ($start in @(
     (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\搜狗输入法'),
     (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\搜狗输入法')
 )) { Remove-Tree $start }
 
-# Firewall rules tied to the install directory.
-$dirs = @($InstallDir, (Join-Path $InstallDir '16.11.0.6387'), (Join-Path $InstallDir 'SogouExe'))
-foreach ($d in $dirs) {
-    if (Test-Path -LiteralPath $d) {
-        & netsh.exe advfirewall firewall delete rule name=all program="$d\SGTool.exe" 2>$null | Out-Null
-        & netsh.exe advfirewall firewall delete rule name=all program="$d\SogouCloud.exe" 2>$null | Out-Null
-        & netsh.exe advfirewall firewall delete rule name=all program="$d\PinyinUp.exe" 2>$null | Out-Null
+# Firewall rules tied to the install directory or created by CleanerSouGouIME.
+if ($DryRun) {
+    Write-Log 'DRY remove Sogou/CleanerSouGouIME firewall rules'
+} else {
+    $fwRemoved = $false
+    try {
+        Get-NetFirewallRule -Group 'CleanerSouGouIME' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+        if (-not [string]::IsNullOrWhiteSpace($InstallDir)) {
+            Get-NetFirewallRule -ErrorAction Stop | ForEach-Object {
+                $ruleObj = $_
+                $app = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $ruleObj -ErrorAction SilentlyContinue
+                if ($app -and $app.Program -and $app.Program.StartsWith($InstallDir + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    Remove-NetFirewallRule -Name $ruleObj.Name -ErrorAction SilentlyContinue
+                    $fwRemoved = $true
+                }
+            }
+        }
+    } catch { }
+
+    if (-not $fwRemoved -and -not [string]::IsNullOrWhiteSpace($InstallDir)) {
+        $dirs = New-Object System.Collections.Generic.List[string]
+        $dirs.Add($InstallDir)
+        foreach ($v in $versionDirs) { $dirs.Add((Join-Path $InstallDir $v)) }
+        $dirs.Add((Join-Path $InstallDir 'SogouExe'))
+        $dirs.Add((Join-Path $InstallDir 'Components'))
+
+        foreach ($d in $dirs) {
+            foreach ($exe in @('SGTool.exe', 'SogouCloud.exe', 'PinyinUp.exe', 'SGDownload.exe', 'SogouComMgr.exe', 'userNetSchedule.exe', 'SGWebRender.exe', 'SGMyInput.exe', 'SGBizLauncher.exe')) {
+                & netsh.exe advfirewall firewall delete rule name=all program="$d\$exe" 2>$null | Out-Null
+            }
+        }
     }
-}
-try {
-    Get-NetFirewallRule -Group 'CleanerSouGouIME' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
-} catch { }
-foreach ($rule in @(
-    'CleanerSouGouIME Block SGTool.exe',
-    'CleanerSouGouIME Block SogouImeBroker.exe',
-    'CleanerSouGouIME Block SogouExe.exe',
-    'CleanerSouGouIME Block SogouSvc.exe',
-    'CleanerSouGouIME Block SogouComMgr.exe',
-    'CleanerSouGouIME Block SogouCloud.exe',
-    'CleanerSouGouIME Block PinyinUp.exe',
-    'CleanerSouGouIME Block SGDownload.exe'
-)) {
-    & netsh.exe advfirewall firewall delete rule name="$rule" 2>$null | Out-Null
+    foreach ($rule in @(
+        'CleanerSouGouIME Block SGTool.exe',
+        'CleanerSouGouIME Block SogouImeBroker.exe',
+        'CleanerSouGouIME Block SogouExe.exe',
+        'CleanerSouGouIME Block SogouSvc.exe',
+        'CleanerSouGouIME Block SogouComMgr.exe',
+        'CleanerSouGouIME Block SogouCloud.exe',
+        'CleanerSouGouIME Block PinyinUp.exe',
+        'CleanerSouGouIME Block SGDownload.exe'
+    )) {
+        & netsh.exe advfirewall firewall delete rule name="$rule" 2>$null | Out-Null
+    }
 }
 
 if ($RemoveUserData) {

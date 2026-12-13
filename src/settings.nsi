@@ -3,6 +3,7 @@ SetCompressor /SOLID zlib
 
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "x64.nsh"
 
 Name "CleanerSouGouIME 设置"
 Caption "CleanerSouGouIME 设置"
@@ -22,6 +23,8 @@ VIAddVersionKey /LANG=2052 "FileVersion" "1.0.0"
 Page custom SettingsPage SettingsPageLeave
 
 Var InstallDir
+Var VersionDir
+Var RegVersion
 Var StartupCheck
 Var SearchCheck
 Var CloudCheck
@@ -35,10 +38,106 @@ Var OpenWizardBtn
 Section "-"
 SectionEnd
 
+Function TrimTrailingBackslash
+  Exch $R0
+  Push $R1
+  Push $R2
+  ${Do}
+    StrLen $R1 $R0
+    ${If} $R1 <= 0
+      ${ExitDo}
+    ${EndIf}
+    ${If} $R1 == 3
+      StrCpy $R2 $R0 2 1
+      ${If} $R2 == ":\"
+        ${ExitDo}
+      ${EndIf}
+    ${EndIf}
+    StrCpy $R1 $R0 1 -1
+    ${If} $R1 == "\"
+      StrCpy $R0 $R0 -1
+    ${Else}
+      ${ExitDo}
+    ${EndIf}
+  ${Loop}
+  Pop $R2
+  Pop $R1
+  Exch $R0
+FunctionEnd
+
+Function FindVersionDir
+  Exch $R0 ; BaseDir
+  Exch 1
+  Exch $R1 ; HintVersion
+  Push $R2
+  Push $R3
+  Push $R4
+
+  StrCpy $R4 ""
+  ${If} $R1 != ""
+    ${If} ${FileExists} "$R0\$R1\SGTool.exe"
+    ${OrIf} ${FileExists} "$R0\$R1\SGMyInput.exe"
+    ${OrIf} ${FileExists} "$R0\$R1\Resource.dll"
+      StrCpy $R4 $R1
+    ${EndIf}
+  ${EndIf}
+
+  ${If} $R4 == ""
+    ClearErrors
+    FindFirst $R2 $R3 "$R0\*"
+    ${DoWhile} $R3 != ""
+      ${If} $R3 != "."
+      ${AndIf} $R3 != ".."
+        ${If} ${FileExists} "$R0\$R3\SGTool.exe"
+        ${OrIf} ${FileExists} "$R0\$R3\SGMyInput.exe"
+        ${OrIf} ${FileExists} "$R0\$R3\Resource.dll"
+          StrCpy $R4 $R3
+          ${ExitDo}
+        ${EndIf}
+      ${EndIf}
+      FindNext $R2 $R3
+    ${Loop}
+    ${If} $R2 != ""
+      FindClose $R2
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
+
+  StrCpy $R0 $R4
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Exch $R0
+FunctionEnd
+
 Function .onInit
+  StrCpy $InstallDir ""
+  StrCpy $RegVersion ""
   ReadRegStr $InstallDir HKLM "Software\SogouInput" ""
+  ReadRegStr $RegVersion HKLM "Software\SogouInput" "Version"
+  ${If} $InstallDir == ""
+    ${If} ${RunningX64}
+      SetRegView 64
+      ReadRegStr $InstallDir HKLM "Software\SogouInput" ""
+      ReadRegStr $RegVersion HKLM "Software\SogouInput" "Version"
+      SetRegView 32
+    ${EndIf}
+  ${EndIf}
   ${If} $InstallDir == ""
     StrCpy $InstallDir "$EXEDIR"
+  ${EndIf}
+
+  Push $InstallDir
+  Call TrimTrailingBackslash
+  Pop $InstallDir
+
+  Push $RegVersion
+  Push $InstallDir
+  Call FindVersionDir
+  Pop $VersionDir
+  ${If} $VersionDir == ""
+    StrCpy $VersionDir "16.11.0.6387"
   ${EndIf}
 FunctionEnd
 
@@ -53,7 +152,7 @@ Function SettingsPage
   Pop $0
   SetCtlColors $0 0x1F4E78 transparent
 
-  ${NSD_CreateLabel} 0 18u 100% 26u "这些设置只影响当前用户（HKCU），可随时修改。$\r$\n安装目录：$InstallDir"
+  ${NSD_CreateLabel} 0 18u 100% 26u "这些设置只影响当前用户（HKCU），可随时修改。$\r$\n安装目录：$InstallDir（版本 $VersionDir）"
   Pop $0
 
   ${NSD_CreateCheckbox} 0 52u 100% 12u "开机自启（推荐）：登录 Windows 时预加载搜狗输入法"
@@ -115,26 +214,26 @@ Function SettingsPage
 FunctionEnd
 
 Function OnOpenSettings
-  ${IfNot} ${FileExists} "$InstallDir\16.11.0.6387\SGMyInput.exe"
-    MessageBox MB_ICONEXCLAMATION "找不到 SGMyInput.exe：$InstallDir\16.11.0.6387"
+  ${IfNot} ${FileExists} "$InstallDir\$VersionDir\SGMyInput.exe"
+    MessageBox MB_ICONEXCLAMATION "找不到 SGMyInput.exe：$InstallDir\$VersionDir"
     Return
   ${EndIf}
-  Exec '"$InstallDir\16.11.0.6387\SGMyInput.exe" -page=confignormal'
+  Exec '"$InstallDir\$VersionDir\SGMyInput.exe" -page=confignormal'
 FunctionEnd
 
 Function OnOpenWizard
-  ${IfNot} ${FileExists} "$InstallDir\16.11.0.6387\SGWizard.exe"
-    MessageBox MB_ICONEXCLAMATION "找不到 SGWizard.exe：$InstallDir\16.11.0.6387"
+  ${IfNot} ${FileExists} "$InstallDir\$VersionDir\SGWizard.exe"
+    MessageBox MB_ICONEXCLAMATION "找不到 SGWizard.exe：$InstallDir\$VersionDir"
     Return
   ${EndIf}
-  Exec '"$InstallDir\16.11.0.6387\SGWizard.exe" --appid=wizard'
+  Exec '"$InstallDir\$VersionDir\SGWizard.exe" --appid=wizard'
 FunctionEnd
 
 Function SettingsPageLeave
   ; 开机自启
   ${NSD_GetState} $StartupCheck $0
   ${If} $0 == ${BST_CHECKED}
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SogouPyPreloader" '"$InstallDir\16.11.0.6387\SGTool.exe" --appid=preloader'
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SogouPyPreloader" '"$InstallDir\$VersionDir\SGTool.exe" --appid=preloader'
   ${Else}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SogouPyPreloader"
   ${EndIf}
